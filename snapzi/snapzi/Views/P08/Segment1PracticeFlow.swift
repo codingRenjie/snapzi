@@ -7,12 +7,11 @@ struct Segment1PracticeFlow: View {
     let character: String
 
     @State private var session: Segment1Session
-    @State private var phase: Phase = .question
+    @State private var phase: Phase = .waiting
     @State private var matched = Set<Int>()
-    @State private var attempts = 0
-    @State private var listening = false
+    @State private var listenGeneration = 0
 
-    enum Phase { case question, correct, wrong }
+    enum Phase { case waiting, recording, correct, wrong }
 
     init(path: Binding<NavigationPath>, character: String, photos: [CapturedWordPhoto]) {
         _path = path
@@ -20,120 +19,176 @@ struct Segment1PracticeFlow: View {
         _session = State(initialValue: PracticeRouter.segment1Session(character: character, photos: photos))
     }
 
+    /// 与页面 03 拍照按钮一致。
+    private let recordButtonSize: CGFloat = 132
+    /// 原 220，放大 30%。
+    private let photoSide: CGFloat = 286
+
     var body: some View {
         let item = session.current
         ZStack {
             AppTheme.sky.ignoresSafeArea()
             if let item {
-                HStack(spacing: 24) {
-                    SnapZiCircleButton(systemName: "arrow.left", size: 72, accessibilityTitle: "返回") {
-                        path.removeLast()
-                    }
-                    .frame(maxWidth: 80)
-
-                    VStack(spacing: 12) {
-                        if let ui = PhotoStorage.load(relativePath: item.path) {
-                            Image(uiImage: ui)
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: 220, height: 220)
-                                .clipShape(RoundedRectangle(cornerRadius: 16))
+                VStack(spacing: 0) {
+                    HStack {
+                        if phase == .waiting || phase == .recording {
+                            SnapZiCircleButton(systemName: "arrow.left", size: 72, accessibilityTitle: "返回") {
+                                path.removeLast()
+                            }
                         }
-                        Button {
-                            replayPrompt(for: item.word)
-                        } label: {
-                            Image(systemName: "speaker.wave.2.fill")
-                                .padding(10)
-                                .background(AppTheme.orange, in: Capsule())
-                                .foregroundStyle(.white)
+                        Spacer()
+                        if phase == .correct || phase == .wrong {
+                            SnapZiCircleButton(systemName: "arrow.right", size: 72, accessibilityTitle: "下一题") {
+                                goNext(afterSuccess: phase == .correct)
+                            }
                         }
                     }
+                    .padding(.horizontal, 24)
 
-                    WordCharBoxes(word: item.word, matched: matched, success: phase == .correct)
+                    Spacer(minLength: 0)
 
-                    Spacer()
-
-                    statusIcon
-                    if phase != .question {
-                        SnapZiCircleButton(systemName: "arrow.right", size: 78, accessibilityTitle: "下一步") {
-                            goNext(afterSuccess: phase == .correct)
+                    HStack(alignment: .top, spacing: 28) {
+                        VStack(spacing: 16) {
+                            if let ui = PhotoStorage.load(relativePath: item.path) {
+                                Image(uiImage: ui)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(width: photoSide, height: photoSide)
+                                    .clipShape(RoundedRectangle(cornerRadius: 21))
+                            }
+                            speakButton(word: item.word)
                         }
+
+                        WordCharBoxes(word: item.word, matched: matched, success: phase == .correct)
+                            .padding(.top, (photoSide - 80) / 2)
+
+                        Spacer(minLength: 0)
+
+                        statusIcon
+                            .padding(.top, (photoSide - recordButtonSize) / 2)
                     }
+                    .padding(.leading, 40)
+                    .padding(.trailing, 36)
+
+                    Spacer(minLength: 0)
                 }
-                .padding(32)
             }
         }
         .navigationBarHidden(true)
         .task { await beginQuestion() }
-        .onDisappear { SpeechRecognitionService.shared.stopListening() }
+        .onDisappear {
+            invalidateListening()
+            SpeechRecognitionService.shared.stopListening()
+            SpeechService.shared.stop()
+        }
+    }
+
+    private func speakButton(word: String) -> some View {
+        let locked = phase == .recording
+        return Button {
+            SpeechService.shared.speak(word)
+        } label: {
+            Image(systemName: "speaker.wave.2.fill")
+                .font(.system(size: 28, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 132, height: 56)
+                .background(locked ? Color.gray.opacity(0.4) : AppTheme.orange, in: Capsule())
+        }
+        .buttonStyle(RaisedPressButtonStyle())
+        .disabled(locked)
+        .accessibilityLabel("读音")
     }
 
     @ViewBuilder
     private var statusIcon: some View {
         switch phase {
-        case .question:
-            SnapZiCircleButton(systemName: listening ? "mic.fill" : "mic", size: 100, color: AppTheme.orange) {}
-                .disabled(true)
+        case .waiting:
+            BreathingMicButton(size: recordButtonSize) {
+                guard let word = session.current?.word else { return }
+                startRecording(word: word)
+            }
+        case .recording:
+            RecordingMicIndicator(size: recordButtonSize)
         case .correct:
-            SnapZiCircleButton(systemName: "checkmark", size: 100, color: .green) {}
+            SnapZiCircleButton(systemName: "checkmark", size: recordButtonSize, color: .green) {}
                 .disabled(true)
         case .wrong:
-            SnapZiCircleButton(systemName: "xmark", size: 100, color: .red) {}
+            SnapZiCircleButton(systemName: "xmark", size: recordButtonSize, color: .red) {}
                 .disabled(true)
         }
     }
 
     private func beginQuestion() async {
-        phase = .question
+        invalidateListening()
+        SpeechRecognitionService.shared.stopListening()
+        phase = .waiting
         matched = []
-        attempts = 0
-        guard let item = session.current else { return }
-        let authorized = await SpeechRecognitionService.shared.requestAuthorization()
-        SpeechService.shared.speak("这张照片是什么呀？小朋友请你读出来")
-        try? await Task.sleep(for: .seconds(3))
-        guard authorized else { return }
-        startListening(for: item.word)
+        guard session.current != nil else { return }
+        SpeechService.shared.speak("这张图是什么？")
+        _ = await SpeechRecognitionService.shared.requestAuthorization()
     }
 
-    private func replayPrompt(for word: String) {
-        SpeechService.shared.speak(word)
+    private func startRecording(word: String) {
+        guard phase == .waiting else { return }
+        SpeechService.shared.stop()
+        phase = .recording
+        let generation = invalidateListening()
         Task {
-            try? await Task.sleep(for: .milliseconds(800))
-            startListening(for: word)
+            let authorized = await SpeechRecognitionService.shared.requestAuthorization()
+            guard generation == listenGeneration, phase == .recording else { return }
+            guard authorized else {
+                phase = .waiting
+                return
+            }
+            listen(word: word, generation: generation)
+            try? await Task.sleep(for: .seconds(15))
+            guard generation == listenGeneration, phase == .recording else { return }
+            finishQuestion(success: false)
         }
     }
 
-    private func startListening(for word: String) {
-        listening = true
-        Task {
-            try? SpeechRecognitionService.shared.startListening { partial in
-                matched = SpeechRecognitionService.matchedCharacterIndices(in: word, recognition: partial)
-                if matched.count == word.count {
-                    finishQuestion(success: true)
-                }
-            } onFinish: { final in
-                matched = SpeechRecognitionService.matchedCharacterIndices(in: word, recognition: final)
-                if matched.count == word.count {
-                    finishQuestion(success: true)
-                } else {
-                    attempts += 1
-                    if attempts >= 3 {
-                        finishQuestion(success: false)
-                    }
-                }
+    private func listen(word: String, generation: Int) {
+        guard generation == listenGeneration, phase == .recording else { return }
+        try? SpeechRecognitionService.shared.startListening { partial in
+            Task { @MainActor in
+                guard generation == listenGeneration, phase == .recording else { return }
+                applyMatch(partial, word: word)
             }
-            try? await Task.sleep(for: .seconds(10))
-            if phase == .question {
-                attempts += 1
-                finishQuestion(success: false)
+        } onFinish: { final in
+            Task { @MainActor in
+                guard generation == listenGeneration, phase == .recording else { return }
+                applyMatch(final, word: word)
+                if matched.count == word.count { return }
+                try? await Task.sleep(for: .milliseconds(300))
+                listen(word: word, generation: generation)
             }
+        }
+    }
+
+    private func applyMatch(_ recognition: String, word: String) {
+        guard !recognition.isEmpty else { return }
+        matched = SpeechRecognitionService.matchedCharacterIndices(in: word, recognition: recognition)
+        if matched.count == word.count {
+            finishQuestion(success: true)
         }
     }
 
     private func finishQuestion(success: Bool) {
-        SpeechRecognitionService.shared.stopListening()
-        listening = false
+        guard phase == .recording else { return }
         phase = success ? .correct : .wrong
+        invalidateListening()
+        SpeechRecognitionService.shared.stopListening()
+        if success {
+            FeedbackSound.shared.playCorrect()
+        } else {
+            FeedbackSound.shared.playWrong()
+        }
+    }
+
+    @discardableResult
+    private func invalidateListening() -> Int {
+        listenGeneration += 1
+        return listenGeneration
     }
 
     private func goNext(afterSuccess: Bool) {
@@ -146,6 +201,57 @@ struct Segment1PracticeFlow: View {
         } else {
             session.advance()
             Task { await beginQuestion() }
+        }
+    }
+}
+
+/// 等待点按时，整颗麦克风按钮缓慢放大缩小。
+private struct BreathingMicButton: View {
+    var size: CGFloat
+    var action: () -> Void
+    @State private var expanded = false
+
+    var body: some View {
+        SnapZiCircleButton(
+            systemName: "mic.fill",
+            size: size,
+            color: AppTheme.orange,
+            raised: true,
+            iconScale: 0.44,
+            accessibilityTitle: "录音",
+            action: action
+        )
+        .scaleEffect(expanded ? 1.08 : 0.94)
+        .onAppear {
+            withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) {
+                expanded = true
+            }
+        }
+    }
+}
+
+/// 收音中：橙色不变，中间换成一段来回抖动的音波。
+private struct RecordingMicIndicator: View {
+    var size: CGFloat
+    @State private var jittering = false
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(AppTheme.orange)
+                .frame(width: size, height: size)
+                .shadow(color: .black.opacity(0.28), radius: 7, x: 0, y: 6)
+            Image(systemName: "waveform")
+                .font(.system(size: size * 0.42, weight: .bold))
+                .foregroundStyle(.white)
+                .symbolEffect(.variableColor.iterative.reversing, options: .repeating)
+                .offset(x: jittering ? 2 : -2)
+        }
+        .accessibilityLabel("正在收音")
+        .onAppear {
+            withAnimation(.easeInOut(duration: 0.16).repeatForever(autoreverses: true)) {
+                jittering = true
+            }
         }
     }
 }

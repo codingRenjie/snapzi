@@ -8,6 +8,8 @@ final class SpeechRecognitionService: NSObject {
     private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "zh-CN"))
     private var recognitionTask: SFSpeechRecognitionTask?
     private var audioEngine = AVAudioEngine()
+    /// 每次停止都递增。被取消的旧回调不再往外送结果。
+    private var sessionToken = 0
 
     func requestAuthorization() async -> Bool {
         await withCheckedContinuation { continuation in
@@ -26,18 +28,21 @@ final class SpeechRecognitionService: NSObject {
         guard let recognizer, recognizer.isAvailable else { return }
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
+        let token = sessionToken
 
         let input = audioEngine.inputNode
         recognitionTask = recognizer.recognitionTask(with: request) { result, error in
-            if let result {
-                let text = result.bestTranscription.formattedString
-                onPartial(text)
-                if result.isFinal {
-                    onFinish(text)
+            Task { @MainActor in
+                guard token == self.sessionToken else { return }
+                if let result {
+                    let text = result.bestTranscription.formattedString
+                    onPartial(text)
+                    if result.isFinal {
+                        onFinish(text)
+                    }
+                } else if error != nil {
+                    onFinish("")
                 }
-            }
-            if error != nil {
-                onFinish("")
             }
         }
 
@@ -50,6 +55,7 @@ final class SpeechRecognitionService: NSObject {
     }
 
     func stopListening() {
+        sessionToken += 1
         recognitionTask?.cancel()
         recognitionTask = nil
         if audioEngine.isRunning {
