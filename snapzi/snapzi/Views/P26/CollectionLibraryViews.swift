@@ -41,7 +41,7 @@ struct CharacterLibraryView: View {
             AppTheme.sky.ignoresSafeArea()
             HStack(spacing: 24) {
                 VStack(alignment: .leading, spacing: 20) {
-                    SnapZiCircleButton(systemName: "arrow.left", size: 56) {
+                    SnapZiCircleButton(systemName: "arrow.left", size: 72, accessibilityTitle: "返回") {
                         path.removeLast()
                     }
                     Image(systemName: "medal.fill")
@@ -87,7 +87,7 @@ struct PhotoLibraryView: View {
             AppTheme.sky.ignoresSafeArea()
             HStack(spacing: 24) {
                 VStack(alignment: .leading, spacing: 20) {
-                    SnapZiCircleButton(systemName: "arrow.left", size: 56) {
+                    SnapZiCircleButton(systemName: "arrow.left", size: 72, accessibilityTitle: "返回") {
                         path.removeLast()
                     }
                     Image(systemName: "medal.fill")

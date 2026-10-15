@@ -25,11 +25,11 @@ struct KeywordSelectionView: View {
             AppTheme.sky.ignoresSafeArea()
             VStack(spacing: 16) {
                 HStack {
-                    SnapZiCircleButton(systemName: "arrow.left", size: 56) {
+                    SnapZiCircleButton(systemName: "arrow.left", size: 72, accessibilityTitle: "返回") {
                         path.removeLast()
                     }
                     Spacer()
-                    SnapZiCircleButton(systemName: "checkmark", size: 56, disabled: selected == nil) {
+                    SnapZiCircleButton(systemName: "checkmark", size: 72, disabled: selected == nil, accessibilityTitle: "确认") {
                         guard let selected else {
                             showNeedPickAlert = true
                             return
@@ -93,7 +93,8 @@ private struct KeywordTile: View {
             }
             .padding()
             .frame(maxWidth: .infinity, minHeight: 100, alignment: .leading)
-            .background(isSelected ? AppTheme.orange.opacity(0.35) : AppTheme.card, in: RoundedRectangle(cornerRadius: 12))
+            .foregroundStyle(isSelected ? Color.white : Color.black)
+            .background(isSelected ? AppTheme.orange : AppTheme.card, in: RoundedRectangle(cornerRadius: 12))
             .overlay(
                 RoundedRectangle(cornerRadius: 12)
                     .stroke(isSelected ? AppTheme.orange : Color.white.opacity(0.6), lineWidth: isSelected ? 3 : 1)

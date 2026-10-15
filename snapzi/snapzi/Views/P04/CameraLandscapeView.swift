@@ -34,18 +34,19 @@ struct CameraLandscapeView: View {
                     zoom = min(max(value, 1), 3)
                 })
 
-                VStack(spacing: 24) {
-                    SnapZiCircleButton(systemName: "xmark", size: 64) {
+                VStack(spacing: 32) {
+                    SnapZiCircleButton(systemName: "xmark", size: 78, accessibilityTitle: "取消") {
                         path.removeLast()
                     }
-                    SnapZiCircleButton(systemName: "camera.fill", size: 88) {
+                    SnapZiCircleButton(systemName: "camera.fill", size: 132, accessibilityTitle: "拍照") {
                         NotificationCenter.default.post(name: .snapziCapturePhoto, object: nil)
                     }
-                    SnapZiCircleButton(systemName: "photo.on.rectangle", size: 64) {
+                    SnapZiCircleButton(systemName: "photo.on.rectangle", size: 78, accessibilityTitle: "相册") {
                         showPicker = true
                     }
                 }
-                .padding(.trailing, 40)
+                .frame(maxHeight: .infinity)
+                .padding(.trailing, 36)
             }
         }
         .navigationBarHidden(true)
@@ -66,7 +67,15 @@ struct CameraLandscapeView: View {
 
     private func finishWithImage(_ image: UIImage) {
         let normalized = image.normalizedUpOrientation()
+        let side = min(normalized.size.width, normalized.size.height)
+        captureStore.sourceImage = normalized
         captureStore.squareImage = ImageSquareProcessor.squareCrop(normalized)
+        captureStore.appliedCrop = CGRect(
+            x: (normalized.size.width - side) / 2,
+            y: (normalized.size.height - side) / 2,
+            width: side,
+            height: side
+        )
         path.append(SnapZiRoute.photoConfirm(character))
     }
 }

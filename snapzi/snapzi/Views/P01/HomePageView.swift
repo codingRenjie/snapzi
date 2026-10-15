@@ -9,7 +9,7 @@ struct HomePageView: View {
             VStack(spacing: 28) {
                 HStack {
                     Spacer()
-                    SnapZiCircleButton(systemName: "medal.fill", size: 56) {
+                    SnapZiCircleButton(systemName: "medal.fill", size: 72, accessibilityTitle: "徽章") {
                         path.append(SnapZiRoute.photoLibrary)
                     }
                 }

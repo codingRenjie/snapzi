@@ -1,8 +1,10 @@
 import SwiftUI
+import SwiftData
 
 struct RootNavigationView: View {
     @State private var path = NavigationPath()
     @Environment(CaptureFlowStore.self) private var captureStore
+    @Environment(\.modelContext) private var modelContext
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -37,5 +39,15 @@ struct RootNavigationView: View {
                 }
         }
         .environment(captureStore)
+        .onAppear {
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-snapziPreviewPhotos") {
+                PreviewPhotoSeed.seedDoorFamilyIfNeeded(in: modelContext)
+                if path.isEmpty {
+                    path.append(SnapZiRoute.characterHub("门"))
+                }
+            }
+            #endif
+        }
     }
 }

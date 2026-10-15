@@ -29,41 +29,66 @@ struct CharacterHubView: View {
 
     private var entry: KeywordEntry? { KeywordCatalog.shared.entry(for: character) }
 
+    /// 待拍词是一条队列。已拍过的词出队，后面的词补上，右边始终尽量保持 3 个。
+    private var pendingWords: [String] {
+        let captured = Set(photos.map(\.wordPhrase))
+        let related = entry?.relatedWords ?? []
+        return Array(related.filter { !captured.contains($0) }.prefix(3))
+    }
+
     var body: some View {
         let record = records.first
         ZStack {
-            AppTheme.sky.ignoresSafeArea()
-            HStack(alignment: .top, spacing: 24) {
-                VStack(spacing: 16) {
-                    Text(character)
-                        .font(.system(size: 120, weight: .bold))
-                    photoGrid(photos: photos, entry: entry)
-                    Spacer()
-                }
-                .padding(.leading, 32)
+            AppTheme.hubCyan.ignoresSafeArea()
+            GeometryReader { geo in
+                let topInset = max(geo.safeAreaInsets.top, 20)
+                let trailingInset = max(geo.safeAreaInsets.trailing, 28)
+                ZStack(alignment: .topTrailing) {
+                    HStack(spacing: 0) {
+                        VStack(alignment: .leading, spacing: 24) {
+                            HStack(alignment: .center, spacing: 28) {
+                                Text(character)
+                                    .font(.system(size: 168, weight: .black))
+                                    .foregroundStyle(.black)
+                                    .minimumScaleFactor(0.7)
+                                if !pendingWords.isEmpty {
+                                    VStack(alignment: .leading, spacing: 10) {
+                                        ForEach(pendingWords, id: \.self) { word in
+                                            Text(word)
+                                                .font(.system(size: 26, weight: .regular))
+                                                .foregroundStyle(.black)
+                                        }
+                                    }
+                                }
+                            }
 
-                VStack(spacing: 20) {
-                    SnapZiCircleButton(systemName: "medal.fill", size: 56) {
+                            photoGrid(photos: photos)
+                                .layoutPriority(1)
+                        }
+                        .padding(.leading, max(geo.safeAreaInsets.leading, 48))
+                        .padding(.top, topInset + 8)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+
+                        actionRail(record: record)
+                            .frame(width: 188)
+                            .padding(.trailing, trailingInset)
+                    }
+
+                    SnapZiCircleButton(
+                        systemName: "face.smiling",
+                        size: 72,
+                        color: AppTheme.hubOrange,
+                        raised: true,
+                        iconScale: 0.46,
+                        accessibilityTitle: "徽章"
+                    ) {
                         path.append(SnapZiRoute.characterLibrary)
                     }
-                    SnapZiCircleButton(systemName: "arrow.left", size: 56) {
-                        path.removeLast()
-                    }
-                    SnapZiCircleButton(systemName: "camera.fill", size: 88) {
-                        path.append(SnapZiRoute.camera(character))
-                    }
-                    PracticeRingButton(
-                        segment1Done: record?.segment1Complete ?? false,
-                        segment2Done: record?.segment2Complete ?? false,
-                        segment3Done: record?.segment3Complete ?? false,
-                        enabled: !photos.isEmpty
-                    ) {
-                        startPractice(record: record, photos: photos)
-                    }
+                    .padding(.top, topInset + 6)
+                    .padding(.trailing, trailingInset + 8)
                 }
-                .padding(.trailing, 32)
-                .padding(.top, 24)
             }
+            .ignoresSafeArea()
         }
         .navigationBarHidden(true)
         .alert("请先拍至少一张照片", isPresented: $showNeedPhotoAlert) {
@@ -90,44 +115,79 @@ struct CharacterHubView: View {
         }
     }
 
+    /// 右侧功能列只有返回、拍照、练习。三颗垂直居中，边距相等，拍照最大。
+    private func actionRail(record: LearnedCharacter?) -> some View {
+        VStack(spacing: 32) {
+            SnapZiCircleButton(
+                systemName: "arrow.left",
+                size: 78,
+                color: AppTheme.hubOrange,
+                raised: true,
+                iconScale: 0.42,
+                accessibilityTitle: "返回"
+            ) {
+                path.removeLast()
+            }
+
+            SnapZiCircleButton(
+                systemName: "camera.fill",
+                size: 132,
+                color: AppTheme.hubOrange,
+                raised: true,
+                iconScale: 0.44,
+                accessibilityTitle: "拍照"
+            ) {
+                path.append(SnapZiRoute.camera(character))
+            }
+
+            PracticeRingButton(
+                segment1Done: record?.segment1Complete ?? false,
+                segment2Done: record?.segment2Complete ?? false,
+                segment3Done: record?.segment3Complete ?? false,
+                enabled: !photos.isEmpty
+            ) {
+                startPractice(record: record, photos: photos)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+    }
+
     @ViewBuilder
-    private func photoGrid(photos: [CapturedWordPhoto], entry: KeywordEntry?) -> some View {
-        let columns = [GridItem(.adaptive(minimum: 140), spacing: 12)]
-        ScrollView {
-            LazyVGrid(columns: columns, spacing: 12) {
-                ForEach(photos, id: \.persistentModelID) { photo in
-                    HubPhotoTile(
-                        photo: photo,
-                        showsDelete: deleteMarkedPath == photo.relativePath,
-                        onLongPress: {
-                            deleteMarkedPath = photo.relativePath
-                        },
-                        onDelete: {
-                            photoPendingDelete = photo
-                            showDeleteConfirm = true
-                        }
-                    )
-                }
-                if let entry {
-                    let capturedWords = Set(photos.map(\.wordPhrase))
-                    let pending = entry.relatedWords.filter { !capturedWords.contains($0) }
-                    if !pending.isEmpty {
-                        VStack(alignment: .leading, spacing: 6) {
-                            ForEach(pending.prefix(4), id: \.self) { word in
-                                Text(word).font(.caption)
+    private func photoGrid(photos: [CapturedWordPhoto]) -> some View {
+        GeometryReader { proxy in
+            let spacing: CGFloat = 22
+            let bottomSlack: CGFloat = 16
+            let widthTile = (proxy.size.width - spacing * 2) / 3
+            let heightTile = (proxy.size.height - spacing - bottomSlack) / 2
+            let tile = max(120, min(widthTile, heightTile))
+            let columns = Array(repeating: GridItem(.fixed(tile), spacing: spacing), count: 3)
+            ScrollView {
+                LazyVGrid(columns: columns, alignment: .leading, spacing: spacing) {
+                    ForEach(photos, id: \.persistentModelID) { photo in
+                        HubPhotoTile(
+                            photo: photo,
+                            side: tile,
+                            showsDelete: deleteMarkedPath == photo.relativePath,
+                            onLongPress: {
+                                deleteMarkedPath = photo.relativePath
+                            },
+                            onDelete: {
+                                photoPendingDelete = photo
+                                showDeleteConfirm = true
                             }
-                        }
-                        .padding()
-                        .frame(minWidth: 140, minHeight: 120)
-                        .background(AppTheme.card, in: RoundedRectangle(cornerRadius: 12))
+                        )
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: 700, minHeight: 200, alignment: .leading)
+            .scrollIndicators(photos.count > 6 ? .visible : .hidden, axes: .vertical)
+            .scrollIndicatorsFlash(onAppear: photos.count > 6)
+            .onTapGesture {
+                deleteMarkedPath = nil
+            }
         }
-        .onTapGesture {
-            deleteMarkedPath = nil
-        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(.bottom, 28)
     }
 
     private func deletePhoto(_ photo: CapturedWordPhoto) {
@@ -195,17 +255,39 @@ struct PhotoTile: View {
 
 private struct HubPhotoTile: View {
     let photo: CapturedWordPhoto
+    let side: CGFloat
     let showsDelete: Bool
     var onLongPress: () -> Void
     var onDelete: () -> Void
 
     var body: some View {
+        let image = PhotoStorage.load(relativePath: photo.relativePath)
+        let corner = max(18, side * 0.12)
         ZStack(alignment: .topTrailing) {
-            PhotoTile(relativePath: photo.relativePath, label: photo.wordPhrase)
-                .contentShape(Rectangle())
-                .onLongPressGesture(minimumDuration: 0.45) {
-                    onLongPress()
+            ZStack {
+                if let image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                    Text(photo.wordPhrase)
+                        .font(.system(size: side * 0.16, weight: .bold))
+                        .foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.45), radius: 2, y: 1)
+                } else {
+                    RoundedRectangle(cornerRadius: corner, style: .continuous)
+                        .fill(Color.white.opacity(0.92))
+                    Text(photo.wordPhrase)
+                        .font(.system(size: side * 0.16, weight: .bold))
+                        .foregroundStyle(.black.opacity(0.82))
                 }
+            }
+            .frame(width: side, height: side)
+            .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+            .shadow(color: .black.opacity(0.16), radius: 6, y: 3)
+            .contentShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+            .onLongPressGesture(minimumDuration: 0.45) {
+                onLongPress()
+            }
 
             if showsDelete {
                 Button(action: onDelete) {

@@ -71,15 +71,16 @@ struct PhotoWordLinkView: View {
                         .padding(.horizontal, 8)
                 }
 
-                VStack(spacing: 24) {
-                    SnapZiCircleButton(systemName: "arrow.left", size: 64) {
+                VStack(spacing: 32) {
+                    SnapZiCircleButton(systemName: "arrow.left", size: 78, accessibilityTitle: "返回") {
                         path.removeLast()
                     }
-                    SnapZiCircleButton(systemName: "checkmark", size: 88) {
+                    SnapZiCircleButton(systemName: "checkmark", size: 132, accessibilityTitle: "确认") {
                         saveLinkedPhoto()
                     }
                 }
-                .padding(.trailing, 32)
+                .frame(maxHeight: .infinity)
+                .padding(.trailing, 36)
             }
             .padding(24)
         }
@@ -121,6 +122,8 @@ struct PhotoWordLinkView: View {
             CharacterProgressStore.resetPracticeAfterNewPhoto(for: character, in: modelContext)
             try modelContext.save()
             captureStore.squareImage = nil
+            captureStore.sourceImage = nil
+            captureStore.appliedCrop = nil
             NotificationCenter.default.post(name: .snapziPhotosDidUpdate, object: character)
             popToHub()
         } catch {

@@ -15,6 +15,28 @@ enum ImageSquareProcessor {
         return resize(cropped, to: outputSide)
     }
 
+    /// `rectInPoints` 使用图片的 point 坐标（左上角为原点）。结果一律收成正方形。
+    static func crop(_ image: UIImage, to rectInPoints: CGRect) -> UIImage {
+        let image = image.normalizedUpOrientation()
+        guard let cgImage = image.cgImage else { return squareCrop(image) }
+
+        let scale = image.scale
+        let pixelWidth = CGFloat(cgImage.width)
+        let pixelHeight = CGFloat(cgImage.height)
+        var side = floor(min(rectInPoints.width, rectInPoints.height) * scale)
+        side = min(side, pixelWidth, pixelHeight)
+        guard side >= 1 else { return squareCrop(image) }
+
+        var originX = floor(rectInPoints.origin.x * scale)
+        var originY = floor(rectInPoints.origin.y * scale)
+        originX = min(max(0, originX), pixelWidth - side)
+        originY = min(max(0, originY), pixelHeight - side)
+        let pixelRect = CGRect(x: originX, y: originY, width: side, height: side)
+        guard let croppedCG = cgImage.cropping(to: pixelRect) else { return squareCrop(image) }
+        let cropped = UIImage(cgImage: croppedCG, scale: 1, orientation: .up)
+        return resize(cropped, to: outputSide)
+    }
+
     static func resize(_ image: UIImage, to side: CGFloat) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1

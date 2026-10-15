@@ -11,7 +11,7 @@ struct Segment3IntroView: View {
         ZStack {
             AppTheme.sky.ignoresSafeArea()
             HStack {
-                SnapZiCircleButton(systemName: "arrow.left", size: 56) {
+                SnapZiCircleButton(systemName: "arrow.left", size: 72, accessibilityTitle: "返回") {
                     path.removeLast()
                 }
                 .padding(.leading, 24)
@@ -22,7 +22,7 @@ struct Segment3IntroView: View {
                         SpeechService.shared.speak(character)
                     }
                 Spacer()
-                SnapZiCircleButton(systemName: "pencil", size: 88) {
+                SnapZiCircleButton(systemName: "pencil", size: 132, accessibilityTitle: "自己写") {
                     path.append(SnapZiRoute.segment3Fixed(character))
                 }
                 .padding(.trailing, 32)
@@ -51,13 +51,13 @@ struct Segment3FixedWritingView: View {
                 if feedback == .correct {
                     SnapZiCircleButton(systemName: "checkmark", size: 88, color: .green) {}
                         .disabled(true)
-                    SnapZiCircleButton(systemName: "arrow.right", size: 64) {
+                    SnapZiCircleButton(systemName: "arrow.right", size: 78, accessibilityTitle: "下一步") {
                         path.append(SnapZiRoute.segment3Free(character))
                     }
                 } else if feedback == .wrong {
                     SnapZiCircleButton(systemName: "xmark", size: 88, color: .red) {}
                         .disabled(true)
-                    SnapZiCircleButton(systemName: "arrow.right", size: 64) {
+                    SnapZiCircleButton(systemName: "arrow.right", size: 78, accessibilityTitle: "下一步") {
                         path.append(SnapZiRoute.segment3Free(character))
                     }
                 } else {
@@ -97,12 +97,12 @@ struct Segment3FreeWritingView: View {
                 }
                 if feedback == .correct {
                     SnapZiCircleButton(systemName: "checkmark", size: 88, color: .green) {}
-                    SnapZiCircleButton(systemName: "arrow.right", size: 64) {
+                    SnapZiCircleButton(systemName: "arrow.right", size: 78, accessibilityTitle: "下一步") {
                         finishSegment3()
                     }
                 } else if feedback == .wrong {
                     SnapZiCircleButton(systemName: "xmark", size: 88, color: .red) {}
-                    SnapZiCircleButton(systemName: "arrow.right", size: 64) {
+                    SnapZiCircleButton(systemName: "arrow.right", size: 78, accessibilityTitle: "下一步") {
                         finishSegment3()
                     }
                 }

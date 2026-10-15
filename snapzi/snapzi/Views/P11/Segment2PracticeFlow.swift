@@ -33,12 +33,12 @@ struct Segment2PracticeFlow: View {
             AppTheme.sky.ignoresSafeArea()
             VStack {
                 HStack {
-                    SnapZiCircleButton(systemName: "arrow.left", size: 56) {
+                    SnapZiCircleButton(systemName: "arrow.left", size: 72, accessibilityTitle: "返回") {
                         path.removeLast()
                     }
                     Spacer()
                     if feedback != nil {
-                        SnapZiCircleButton(systemName: "arrow.right", size: 56) {
+                        SnapZiCircleButton(systemName: "arrow.right", size: 78, accessibilityTitle: "下一步") {
                             advance()
                         }
                     }

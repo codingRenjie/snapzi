@@ -26,7 +26,7 @@ struct Segment1PracticeFlow: View {
             AppTheme.sky.ignoresSafeArea()
             if let item {
                 HStack(spacing: 24) {
-                    SnapZiCircleButton(systemName: "arrow.left", size: 56) {
+                    SnapZiCircleButton(systemName: "arrow.left", size: 72, accessibilityTitle: "返回") {
                         path.removeLast()
                     }
                     .frame(maxWidth: 80)
@@ -55,7 +55,7 @@ struct Segment1PracticeFlow: View {
 
                     statusIcon
                     if phase != .question {
-                        SnapZiCircleButton(systemName: "arrow.right", size: 64) {
+                        SnapZiCircleButton(systemName: "arrow.right", size: 78, accessibilityTitle: "下一步") {
                             goNext(afterSuccess: phase == .correct)
                         }
                     }

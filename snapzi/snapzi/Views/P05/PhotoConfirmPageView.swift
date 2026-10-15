@@ -6,6 +6,7 @@ struct PhotoConfirmPageView: View {
     let character: String
 
     @State private var showCropper = false
+    @State private var advanceAfterCrop = false
 
     var body: some View {
         ZStack {
@@ -19,58 +20,36 @@ struct PhotoConfirmPageView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 16))
                         .padding(32)
                 }
-                VStack(spacing: 24) {
-                    SnapZiCircleButton(systemName: "arrow.counterclockwise", size: 64) {
+                VStack(spacing: 32) {
+                    SnapZiCircleButton(systemName: "arrow.counterclockwise", size: 78, accessibilityTitle: "重拍") {
                         path.removeLast()
                     }
-                    SnapZiCircleButton(systemName: "checkmark", size: 88) {
+                    SnapZiCircleButton(systemName: "checkmark", size: 132, accessibilityTitle: "确认") {
                         path.append(SnapZiRoute.photoWordLink(character))
                     }
-                    SnapZiCircleButton(systemName: "crop", size: 64) {
+                    SnapZiCircleButton(systemName: "crop", size: 78, accessibilityTitle: "裁剪") {
+                        guard captureStore.sourceImage ?? captureStore.squareImage != nil else { return }
                         showCropper = true
                     }
                 }
-                .padding(.trailing, 40)
+                .frame(maxHeight: .infinity)
+                .padding(.trailing, 36)
             }
         }
         .navigationBarHidden(true)
-        .sheet(isPresented: $showCropper) {
-            if let image = captureStore.squareImage {
-                SimpleCropSheet(source: image) { cropped in
-                    captureStore.squareImage = ImageSquareProcessor.squareCrop(cropped)
+        .fullScreenCover(isPresented: $showCropper) {
+            if let image = captureStore.sourceImage ?? captureStore.squareImage {
+                PhotoCropSheet(source: image, initialCrop: captureStore.appliedCrop) { cropped, rect in
+                    captureStore.squareImage = cropped
+                    captureStore.appliedCrop = rect
+                    advanceAfterCrop = true
                 }
             }
         }
-    }
-}
-
-struct SimpleCropSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    let source: UIImage
-    var onDone: (UIImage) -> Void
-
-    var body: some View {
-        NavigationStack {
-            VStack {
-                Image(uiImage: source)
-                    .resizable()
-                    .scaledToFit()
-                Text("当前版本使用中心方形裁切")
-                    .foregroundStyle(.secondary)
-                Button("使用此图") {
-                    onDone(source)
-                    dismiss()
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(AppTheme.orange)
-            }
-            .padding()
-            .navigationTitle("裁剪")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                }
-            }
+        .onChange(of: showCropper) { _, isShowing in
+            guard advanceAfterCrop, !isShowing else { return }
+            advanceAfterCrop = false
+            path.append(SnapZiRoute.photoWordLink(character))
         }
     }
 }

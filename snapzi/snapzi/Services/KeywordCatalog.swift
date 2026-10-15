@@ -39,7 +39,7 @@ struct KeywordCatalog: Sendable {
             let root = try? JSONDecoder().decode(Root.self, from: data)
         else {
             return [
-                KeywordEntry(char: "门", relatedWords: ["大门", "房门", "柜门"])
+                KeywordEntry(char: "门", relatedWords: ["房门", "柜门", "车门", "冰箱门", "大门", "校门", "木门", "天安门", "快门", "城门", "玻璃门"])
             ]
         }
         return root.keywords

@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// 页面 03/07：三段练习外圈 + 中央铅笔图标
+/// 页面 03/07：三段练习外圈 + 中央铅笔图标。
+/// 外圈三段环整体做轻微呼吸缩放；中心按钮不跟着缩放。
 struct PracticeRingButton: View {
     var segment1Done: Bool
     var segment2Done: Bool
@@ -8,27 +9,39 @@ struct PracticeRingButton: View {
     var enabled: Bool
     var action: () -> Void
 
+    private let ringDiameter: CGFloat = 116
+    private let centerDiameter: CGFloat = 74
+
+    @State private var ringContracted = false
+
     var body: some View {
         Button(action: action) {
             ZStack {
-                Circle()
-                    .stroke(Color.gray.opacity(0.35), lineWidth: 10)
-                    .frame(width: 100, height: 100)
                 PracticeRingArcs(
-                    segment1Done: segment1Done,
-                    segment2Done: segment2Done,
-                    segment3Done: segment3Done
+                    segment1Done: enabled && segment1Done,
+                    segment2Done: enabled && segment2Done,
+                    segment3Done: enabled && segment3Done
                 )
-                .frame(width: 100, height: 100)
+                .frame(width: ringDiameter, height: ringDiameter)
+                .scaleEffect(ringContracted ? 0.92 : 1)
+                .onAppear {
+                    withAnimation(.easeInOut(duration: 1.45).repeatForever(autoreverses: true)) {
+                        ringContracted = true
+                    }
+                }
+
                 Circle()
-                    .fill(enabled ? AppTheme.brown : Color.gray.opacity(0.35))
-                    .frame(width: 72, height: 72)
+                    .fill(enabled ? AppTheme.hubOrange : AppTheme.hubRing)
+                    .frame(width: centerDiameter, height: centerDiameter)
                 Image(systemName: "pencil")
-                    .font(.title.bold())
-                    .foregroundStyle(.white)
+                    .font(.system(size: 30, weight: .bold))
+                    .foregroundStyle(enabled ? .white : Color.white.opacity(0.85))
             }
+            .frame(width: ringDiameter, height: ringDiameter)
         }
-        .disabled(!enabled)
+        .buttonStyle(RaisedPressButtonStyle())
+        .accessibilityLabel("练习")
+        .accessibilityHint(enabled ? "开始当前阶段的练习" : "请先拍至少一张照片")
     }
 }
 
@@ -39,16 +52,22 @@ private struct PracticeRingArcs: View {
 
     var body: some View {
         ZStack {
-            ringSegment(start: -90, end: 30, filled: segment1Done)
-            ringSegment(start: 30, end: 150, filled: segment2Done)
-            ringSegment(start: 150, end: 270, filled: segment3Done)
+            ringSegment(index: 0, filled: segment1Done)
+            ringSegment(index: 1, filled: segment2Done)
+            ringSegment(index: 2, filled: segment3Done)
         }
     }
 
-    private func ringSegment(start: Double, end: Double, filled: Bool) -> some View {
-        Circle()
-            .trim(from: CGFloat((start + 90) / 360), to: CGFloat((end + 90) / 360))
-            .stroke(filled ? AppTheme.orange : Color.clear, style: StrokeStyle(lineWidth: 10, lineCap: .round))
+    private func ringSegment(index: Int, filled: Bool) -> some View {
+        let gap: CGFloat = 0.05
+        let span = (1 - gap * 3) / 3
+        let start = gap / 2 + CGFloat(index) * (span + gap)
+        return Circle()
+            .trim(from: start, to: start + span)
+            .stroke(
+                filled ? AppTheme.hubOrange : AppTheme.hubRing,
+                style: StrokeStyle(lineWidth: 12, lineCap: .round)
+            )
             .rotationEffect(.degrees(-90))
     }
 }
