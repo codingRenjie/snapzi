@@ -33,6 +33,8 @@ struct Segment1PracticeFlow: View {
                     HStack {
                         if phase == .waiting || phase == .recording {
                             SnapZiCircleButton(systemName: "arrow.left", size: 72, accessibilityTitle: "返回") {
+                                PracticeReplay.cancel()
+                                SpeechService.shared.stop()
                                 path.removeLast()
                             }
                         }
@@ -75,18 +77,17 @@ struct Segment1PracticeFlow: View {
             }
         }
         .navigationBarHidden(true)
-        .task { await beginQuestion() }
+        .task(id: PracticeReplay.viewInstanceID) { beginQuestion() }
         .onDisappear {
             invalidateListening()
             SpeechRecognitionService.shared.stopListening()
-            SpeechService.shared.stop()
         }
     }
 
     private func speakButton(word: String) -> some View {
         let locked = phase == .recording
         return Button {
-            SpeechService.shared.speak(word)
+            SpeechService.shared.speak(word, screen: .segment1)
         } label: {
             Image(systemName: "speaker.wave.2.fill")
                 .font(.system(size: 28, weight: .bold))
@@ -118,14 +119,14 @@ struct Segment1PracticeFlow: View {
         }
     }
 
-    private func beginQuestion() async {
+    private func beginQuestion() {
         invalidateListening()
         SpeechRecognitionService.shared.stopListening()
         phase = .waiting
         matched = []
         guard session.current != nil else { return }
-        SpeechService.shared.speak("这张图是什么？")
-        _ = await SpeechRecognitionService.shared.requestAuthorization()
+        SpeechService.shared.speak("这张图是什么？", screen: .segment1)
+        Task { _ = await SpeechRecognitionService.shared.requestAuthorization() }
     }
 
     private func startRecording(word: String) {
@@ -140,16 +141,16 @@ struct Segment1PracticeFlow: View {
                 phase = .waiting
                 return
             }
-            listen(word: word, generation: generation)
+            await listen(word: word, generation: generation)
             try? await Task.sleep(for: .seconds(15))
             guard generation == listenGeneration, phase == .recording else { return }
             finishQuestion(success: false)
         }
     }
 
-    private func listen(word: String, generation: Int) {
+    private func listen(word: String, generation: Int) async {
         guard generation == listenGeneration, phase == .recording else { return }
-        try? SpeechRecognitionService.shared.startListening { partial in
+        try? await SpeechRecognitionService.shared.startListening { partial in
             Task { @MainActor in
                 guard generation == listenGeneration, phase == .recording else { return }
                 applyMatch(partial, word: word)
@@ -160,7 +161,7 @@ struct Segment1PracticeFlow: View {
                 applyMatch(final, word: word)
                 if matched.count == word.count { return }
                 try? await Task.sleep(for: .milliseconds(300))
-                listen(word: word, generation: generation)
+                await listen(word: word, generation: generation)
             }
         }
     }
@@ -177,11 +178,13 @@ struct Segment1PracticeFlow: View {
         guard phase == .recording else { return }
         phase = success ? .correct : .wrong
         invalidateListening()
-        SpeechRecognitionService.shared.stopListening()
         if success {
-            FeedbackSound.shared.playCorrect()
+            FeedbackSound.shared.playCorrectAfterRecording()
         } else {
-            FeedbackSound.shared.playWrong()
+            FeedbackSound.shared.playWrongAfterRecording()
+        }
+        Task {
+            await SpeechRecognitionService.shared.drainRecordingForFeedback()
         }
     }
 
@@ -192,21 +195,25 @@ struct Segment1PracticeFlow: View {
     }
 
     private func goNext(afterSuccess: Bool) {
+        guard afterSuccess else {
+            beginQuestion()
+            return
+        }
         if session.isLast {
             let record = CharacterProgressStore.record(for: character, in: modelContext)
             record.segment1Complete = true
             record.mastery = .recognizing
             try? modelContext.save()
-            path.removeLast()
+            path.append(SnapZiRoute.segmentCelebration(character, 1))
         } else {
             session.advance()
-            Task { await beginQuestion() }
+            beginQuestion()
         }
     }
 }
 
 /// 等待点按时，整颗麦克风按钮缓慢放大缩小。
-private struct BreathingMicButton: View {
+struct BreathingMicButton: View {
     var size: CGFloat
     var action: () -> Void
     @State private var expanded = false
@@ -231,7 +238,7 @@ private struct BreathingMicButton: View {
 }
 
 /// 收音中：橙色不变，中间换成一段来回抖动的音波。
-private struct RecordingMicIndicator: View {
+struct RecordingMicIndicator: View {
     var size: CGFloat
     @State private var jittering = false
 
@@ -267,7 +274,11 @@ struct WordCharBoxes: View {
                 Text(String(char))
                     .font(.system(size: 56, weight: .bold))
                     .frame(width: 80, height: 80)
-                    .background(.white.opacity(0.8), in: RoundedRectangle(cornerRadius: 12))
+                    .background(Color.white, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12)
+                            .strokeBorder(Color.black.opacity(0.08), lineWidth: 1)
+                    )
                     .foregroundStyle(color(for: index))
             }
         }
@@ -275,7 +286,7 @@ struct WordCharBoxes: View {
 
     private func color(for index: Int) -> Color {
         if success { return .green }
-        return matched.contains(index) ? .green : .primary
+        return matched.contains(index) ? .green : .black
     }
 }
 

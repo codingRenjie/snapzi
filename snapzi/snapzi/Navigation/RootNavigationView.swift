@@ -23,14 +23,18 @@ struct RootNavigationView: View {
                         PhotoWordLinkView(path: $path, character: char)
                     case let .segment1(char):
                         Segment1PracticeFlowLoader(path: $path, character: char)
+                            .id("\(PracticeReplay.viewInstanceID)-s1")
                     case let .segment2(char):
                         Segment2PracticeFlowLoader(path: $path, character: char)
+                            .id("\(PracticeReplay.viewInstanceID)-s2")
                     case let .segment3Intro(char):
                         Segment3IntroView(path: $path, character: char)
+                            .id("\(PracticeReplay.viewInstanceID)-s3intro")
                     case let .segment3Fixed(char):
                         Segment3FixedWritingView(path: $path, character: char)
-                    case let .segment3Free(char):
-                        Segment3FreeWritingView(path: $path, character: char)
+                            .id("\(PracticeReplay.viewInstanceID)-s3fixed")
+                    case let .segmentCelebration(char, segment):
+                        SegmentCelebrationView(path: $path, character: char, finishedSegment: segment)
                     case .characterLibrary:
                         CharacterLibraryView(path: $path)
                     case .photoLibrary:
@@ -39,6 +43,9 @@ struct RootNavigationView: View {
                 }
         }
         .environment(captureStore)
+        .task {
+            await SnapZiPermissions.warmUpOnLaunch()
+        }
         .onAppear {
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("-snapziPreviewPhotos") {

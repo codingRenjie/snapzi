@@ -1,215 +1,602 @@
 import SwiftUI
 import SwiftData
-import PencilKit
 
 struct Segment3IntroView: View {
     @Binding var path: NavigationPath
     let character: String
-    @State private var animate = false
+
+    @State private var guide = HanziStrokeGuide.guide(for: "门")
+    @State private var reveal: [CGFloat] = []
+    @State private var demonstrating = false
+    @State private var startedStrokes = Set<Int>()
+    @State private var advanced = false
+    @State private var tracing = false
+    @State private var demoToken = 0
+
+    /// 一笔写完后，再空一拍才念下一画。
+    private let strokeDuration: TimeInterval = 0.9
+    private let betweenPause: TimeInterval = 1.0
+    /// 最后一画写完后多留一会儿，再淡进书写页。
+    private let settleHold: TimeInterval = 1.0
+
+    var body: some View {
+        Segment3StrokeStage(showsChrome: !tracing, onBack: {
+            demoToken += 1
+            PracticeReplay.cancel()
+            SpeechService.shared.stop()
+            path.removeLast()
+        }) {
+            StrokeWritingDemo(
+                strokes: guide.strokes,
+                reveal: reveal,
+                demonstrating: demonstrating && !tracing,
+                ink: tracing ? Segment3StrokeInk.settled : .black,
+                showsArrow: tracing
+            )
+        }
+        .task(id: PracticeReplay.viewInstanceID) {
+            resetDemoState()
+            await SpeechService.shared.flushOutput()
+            startDemo()
+        }
+        .onDisappear {
+            demoToken += 1
+            SpeechService.shared.stop(screen: .segment3)
+        }
+    }
+
+    private func resetDemoState() {
+        advanced = false
+        tracing = false
+        demonstrating = false
+        reveal = []
+        startedStrokes = []
+        demoToken += 1
+    }
+
+    private func startDemo() {
+        let guide = HanziStrokeGuide.guide(for: character)
+        self.guide = guide
+        reveal = Array(repeating: 1, count: guide.strokes.count)
+        demonstrating = false
+        startedStrokes = []
+        tracing = false
+        let token = demoToken
+        let speechEpoch = PracticeReplay.speechEpoch
+        SpeechService.shared.speak(guide.intro, screen: .segment3, onFinish: {
+            guard token == demoToken, speechEpoch == PracticeReplay.speechEpoch else { return }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(350))
+                guard token == demoToken else { return }
+                if guide.strokePhrases.isEmpty {
+                    settleIntoWriting(token: token)
+                } else {
+                    speakStroke(0, guide: guide, token: token)
+                }
+            }
+        })
+    }
+
+    private func speakStroke(_ index: Int, guide: HanziStrokeGuide, token: Int) {
+        guard token == demoToken, guide.strokePhrases.indices.contains(index) else { return }
+        let began = Date()
+        beginStroke(index)
+        let isLast = index + 1 == guide.strokePhrases.count
+        SpeechService.shared.speak(guide.strokePhrases[index], screen: .segment3, onFinish: {
+            guard token == demoToken else { return }
+            let remain = max(0, strokeDuration - Date().timeIntervalSince(began))
+            let pause = remain + (isLast ? settleHold : betweenPause)
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(pause))
+                guard token == demoToken else { return }
+                if isLast {
+                    settleIntoWriting(token: token)
+                } else {
+                    speakStroke(index + 1, guide: guide, token: token)
+                }
+            }
+        })
+    }
+
+    /// 黑字先停住，再在同一个田字格里淡成灰色底稿和第一笔箭头，然后进入页面 21。
+    private func settleIntoWriting(token: Int) {
+        guard token == demoToken, !advanced else { return }
+        withAnimation(.easeInOut(duration: 0.55)) {
+            tracing = true
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(600))
+            guard token == demoToken else { return }
+            SpeechService.shared.speak("现在轮到你来了！", screen: .segment3, onFinish: {
+                guard token == demoToken else { return }
+                goWrite(animated: false)
+            })
+        }
+    }
+
+    private func beginStroke(_ index: Int) {
+        guard guide.strokes.indices.contains(index), startedStrokes.insert(index).inserted else { return }
+        var next = demonstrating ? reveal : Array(repeating: 0, count: guide.strokes.count)
+        demonstrating = true
+        for done in 0..<index { next[done] = 1 }
+        next[index] = 0
+        reveal = next
+        withAnimation(.easeInOut(duration: strokeDuration)) {
+            reveal[index] = 1
+        }
+    }
+
+    private func goWrite(animated: Bool = true) {
+        guard !advanced else { return }
+        advanced = true
+        demoToken += 1
+        if animated {
+            path.append(SnapZiRoute.segment3Fixed(character))
+        } else {
+            var transaction = Transaction(animation: .none)
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                path.append(SnapZiRoute.segment3Fixed(character))
+            }
+        }
+    }
+}
+
+/// 页面 20 和页面 21 共用这一格的位置。书写页只是把按钮隐去，格子不挪。
+private struct Segment3StrokeStage<Content: View>: View {
+    var showsChrome: Bool
+    var onBack: () -> Void
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                SnapZiCircleButton(systemName: "arrow.left", size: 72, accessibilityTitle: "返回", action: onBack)
+                    .opacity(showsChrome ? 1 : 0)
+                    .allowsHitTesting(showsChrome)
+                    .accessibilityHidden(!showsChrome)
+                Spacer()
+            }
+            .padding(.horizontal, 24)
+
+            content()
+                .frame(width: 500, height: 500)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(AppTheme.sky.ignoresSafeArea())
+        .navigationBarHidden(true)
+    }
+}
+
+private enum Segment3StrokeInk {
+    static let settled = Color(white: 0.64)
+}
+
+/// 浅灰底稿上，按笔顺把每一笔的轮廓写出来。
+private struct StrokeWritingDemo: View {
+    let strokes: [HanziStrokeGuide.Stroke]
+    let reveal: [CGFloat]
+    let demonstrating: Bool
+    var ink: Color = .black
+    var showsArrow: Bool = false
 
     var body: some View {
         ZStack {
-            AppTheme.sky.ignoresSafeArea()
-            HStack {
-                SnapZiCircleButton(systemName: "arrow.left", size: 72, accessibilityTitle: "返回") {
-                    path.removeLast()
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.white)
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(Color.gray.opacity(0.55), lineWidth: 10)
+            GeometryReader { geo in
+                let inset = geo.size.width * 0.04
+                let rect = CGRect(
+                    x: inset,
+                    y: inset,
+                    width: geo.size.width - inset * 2,
+                    height: geo.size.height - inset * 2
+                )
+                let maskWidth = HanziStrokeGuide.maskWidth(in: rect)
+                GridCross(bounds: rect)
+                ForEach(Array(strokes.enumerated()), id: \.offset) { index, stroke in
+                    let outline = HanziStrokeGuide.outlinePath(stroke, in: rect)
+                    let progress = reveal.indices.contains(index) ? reveal[index] : 0
+                    outline.fill(Color.black.opacity(demonstrating ? 0.16 : 0), style: FillStyle(eoFill: true))
+                    outline.fill(ink, style: FillStyle(eoFill: true))
+                        .mask {
+                            HanziStrokeGuide.medianPath(stroke, in: rect)
+                                .trim(from: 0, to: progress)
+                                .stroke(
+                                    Color.black,
+                                    style: StrokeStyle(lineWidth: maskWidth, lineCap: .round, lineJoin: .round)
+                                )
+                        }
                 }
-                .padding(.leading, 24)
-                Spacer()
-                WritingGridCharacterView(character: character, progress: animate ? 1 : 0.35)
-                    .onTapGesture {
-                        withAnimation(.easeInOut(duration: 1.2)) { animate.toggle() }
-                        SpeechService.shared.speak(character)
-                    }
-                Spacer()
-                SnapZiCircleButton(systemName: "pencil", size: 132, accessibilityTitle: "自己写") {
-                    path.append(SnapZiRoute.segment3Fixed(character))
+                if showsArrow, let stroke = strokes.first {
+                    StrokeCueArrow(stroke: stroke, rect: rect)
+                        .transition(.opacity)
                 }
-                .padding(.trailing, 32)
             }
+            .padding(4)
         }
-        .navigationBarHidden(true)
-        .onAppear {
-            SpeechService.shared.speak(character)
-            withAnimation(.easeInOut(duration: 1.0)) { animate = true }
+    }
+}
+
+/// 第一笔起点上的箭头，告诉孩子从这里跟着写。
+private struct StrokeCueArrow: View {
+    let stroke: HanziStrokeGuide.Stroke
+    var rect: CGRect
+
+    var body: some View {
+        let mapped = stroke.median.map { HanziStrokeGuide.map($0, in: rect) }
+        if let start = mapped.first {
+            let next = mapped.dropFirst().first { hypot($0.x - start.x, $0.y - start.y) > 4 } ?? start
+            let angle = atan2(next.y - start.y, next.x - start.x)
+            Circle()
+                .fill(AppTheme.orange)
+                .frame(width: 44, height: 44)
+                .overlay {
+                    Image(systemName: "arrow.down")
+                        .font(.system(size: 20, weight: .heavy))
+                        .foregroundStyle(.white)
+                }
+                .rotationEffect(.radians(angle - .pi / 2))
+                .position(start)
         }
+    }
+}
+
+private struct GridCross: View {
+    var bounds: CGRect
+
+    var body: some View {
+        Path { path in
+            path.move(to: CGPoint(x: bounds.minX, y: bounds.midY))
+            path.addLine(to: CGPoint(x: bounds.maxX, y: bounds.midY))
+            path.move(to: CGPoint(x: bounds.midX, y: bounds.minY))
+            path.addLine(to: CGPoint(x: bounds.midX, y: bounds.maxY))
+        }
+        .stroke(style: StrokeStyle(lineWidth: 1.5, dash: [7, 6]))
+        .foregroundStyle(Color.gray.opacity(0.45))
     }
 }
 
 struct Segment3FixedWritingView: View {
-    @Binding var path: NavigationPath
-    let character: String
-    @State private var feedback: Feedback?
-
-    enum Feedback { case correct, wrong }
-
-    var body: some View {
-        ZStack {
-            AppTheme.sky.ignoresSafeArea()
-            HStack {
-                WritingGridCharacterView(character: character, progress: 0.2, showGuide: true)
-                if feedback == .correct {
-                    SnapZiCircleButton(systemName: "checkmark", size: 88, color: .green) {}
-                        .disabled(true)
-                    SnapZiCircleButton(systemName: "arrow.right", size: 78, accessibilityTitle: "下一步") {
-                        path.append(SnapZiRoute.segment3Free(character))
-                    }
-                } else if feedback == .wrong {
-                    SnapZiCircleButton(systemName: "xmark", size: 88, color: .red) {}
-                        .disabled(true)
-                    SnapZiCircleButton(systemName: "arrow.right", size: 78, accessibilityTitle: "下一步") {
-                        path.append(SnapZiRoute.segment3Free(character))
-                    }
-                } else {
-                    FixedStrokeTracingView(character: character) { ok in
-                        feedback = ok ? .correct : .wrong
-                    }
-                }
-            }
-            .padding(24)
-        }
-        .navigationBarHidden(true)
-    }
-}
-
-struct Segment3FreeWritingView: View {
     @Environment(\.modelContext) private var modelContext
     @Binding var path: NavigationPath
     let character: String
-    @State private var drawing = PKDrawing()
-    @State private var feedback: Segment3FixedWritingView.Feedback?
+    @State private var feedback: Feedback?
+    @State private var strokeIndex = 0
+    @State private var ink: [CGPoint] = []
+    @State private var covered: CGFloat = 0
+    @State private var engaged = false
+    @State private var straySamples = 0
+    @State private var advancedThisDrag = false
+    @State private var idleToken = 0
+    /// 写完一整遍后还要再写一遍，第二遍结束才进入页面 22。
+    @State private var finishedRounds = 0
+    @State private var lastHapticMilestone: CGFloat = -1
+    @State private var strokeSensoryTick = 0
+
+    enum Feedback { case correct, wrong }
+
+    private var guide: HanziStrokeGuide { HanziStrokeGuide.guide(for: character) }
 
     var body: some View {
-        ZStack {
-            AppTheme.sky.ignoresSafeArea()
-            HStack {
-                WritingGridCharacterView(character: character, progress: 0.15)
-                VStack(spacing: 16) {
-                    PencilCanvasRepresentable(drawing: $drawing)
-                        .frame(width: 320, height: 320)
-                        .background(.white.opacity(0.8), in: RoundedRectangle(cornerRadius: 12))
-                    Button("写好了") {
-                        let ok = !drawing.strokes.isEmpty
-                        feedback = ok ? .correct : .wrong
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(AppTheme.orange)
+        Segment3StrokeStage(showsChrome: false, onBack: {}) {
+            StrokePracticeBoard(
+                strokes: guide.strokes,
+                completed: feedback == .correct ? guide.strokes.count : strokeIndex,
+                ink: feedback == nil ? ink : [],
+                covered: covered,
+                finishedColor: feedback == .correct ? AppTheme.orange : .black
+            )
+            .gesture(practiceGesture)
+            .sensoryFeedback(.impact(flexibility: .solid, intensity: 0.85), trigger: strokeSensoryTick)
+        }
+        .overlay(alignment: .topTrailing) {
+            if feedback != nil {
+                SnapZiCircleButton(systemName: "arrow.right", size: 72, accessibilityTitle: "下一步") {
+                    returnToHub()
                 }
-                if feedback == .correct {
-                    SnapZiCircleButton(systemName: "checkmark", size: 88, color: .green) {}
-                    SnapZiCircleButton(systemName: "arrow.right", size: 78, accessibilityTitle: "下一步") {
-                        finishSegment3()
-                    }
-                } else if feedback == .wrong {
-                    SnapZiCircleButton(systemName: "xmark", size: 88, color: .red) {}
-                    SnapZiCircleButton(systemName: "arrow.right", size: 78, accessibilityTitle: "下一步") {
-                        finishSegment3()
-                    }
-                }
+                .padding(.trailing, 24)
             }
-            .padding(24)
+        }
+        .overlay {
+            if let feedback {
+                SnapZiCircleButton(
+                    systemName: feedback == .correct ? "checkmark" : "xmark",
+                    size: 88,
+                    color: feedback == .correct ? .green : .red
+                ) {}
+                .disabled(true)
+                .offset(x: 310)
+            }
         }
         .navigationBarHidden(true)
-    }
-
-    private func finishSegment3() {
-        let record = CharacterProgressStore.record(for: character, in: modelContext)
-        record.segment3Complete = true
-        record.mastery = .solid
-        try? modelContext.save()
-        for _ in 0..<3 where !path.isEmpty {
-            path.removeLast()
+        .onAppear {
+            PracticeStrokeHaptics.warmUp()
+            armIdleTimer()
         }
     }
-}
 
-struct WritingGridCharacterView: View {
-    let character: String
-    var progress: CGFloat = 1
-    var showGuide: Bool = false
-
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 12)
-                .fill(.white.opacity(0.85))
-                .frame(width: 320, height: 320)
-            GridLines()
-            Text(character)
-                .font(.system(size: 180, weight: .bold))
-                .foregroundStyle(showGuide ? Color.gray.opacity(0.35) : Color.primary.opacity(Double(progress)))
-        }
-    }
-}
-
-private struct GridLines: View {
-    var body: some View {
-        ZStack {
-            Rectangle().stroke(AppTheme.gridLine, lineWidth: 2).frame(width: 280, height: 280)
-            Path { path in
-                path.move(to: CGPoint(x: 0, y: 140))
-                path.addLine(to: CGPoint(x: 280, y: 140))
-                path.move(to: CGPoint(x: 140, y: 0))
-                path.addLine(to: CGPoint(x: 140, y: 280))
+    private var practiceGesture: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                guard feedback == nil else { return }
+                armIdleTimer()
+                follow(value.location)
             }
-            .stroke(style: StrokeStyle(lineWidth: 1, dash: [6, 6]))
-            .foregroundStyle(AppTheme.gridLine.opacity(0.8))
-            .frame(width: 280, height: 280)
-        }
-    }
-}
-
-struct FixedStrokeTracingView: View {
-    let character: String
-    var onDone: (Bool) -> Void
-    @State private var traced = false
-
-    var body: some View {
-        VStack(spacing: 16) {
-            Text("跟着箭头写")
-                .font(.headline)
-            ZStack {
-                WritingGridCharacterView(character: character, progress: 0.2, showGuide: true)
-                Path { path in
-                    path.move(to: CGPoint(x: 80, y: 40))
-                    path.addLine(to: CGPoint(x: 80, y: 260))
+            .onEnded { _ in
+                guard feedback == nil else { return }
+                if !engaged, !advancedThisDrag, straySamples > 12 {
+                    finish(correct: false)
                 }
-                .stroke(AppTheme.orange, style: StrokeStyle(lineWidth: 8, lineCap: .round))
-                .frame(width: 320, height: 320)
+                ink = []
+                engaged = false
+                covered = 0
+                straySamples = 0
+                advancedThisDrag = false
+                lastHapticMilestone = -1
             }
-            .gesture(
-                DragGesture(minimumDistance: 10)
-                    .onChanged { _ in traced = true }
-                    .onEnded { _ in onDone(traced) }
-            )
+    }
+
+    private func follow(_ point: CGPoint) {
+        let median = currentMedian
+        guard median.count >= 2 else { return }
+        let sample = StrokeTrace.sample(median, near: point)
+        if !engaged {
+            let start = median[0]
+            guard hypot(point.x - start.x, point.y - start.y) < 78, sample.progress < 0.28 else {
+                straySamples += 1
+                return
+            }
+            engaged = true
+            straySamples = 0
+            covered = sample.progress
+            lastHapticMilestone = -1
+            ink = [point]
+            pulseStrokeHaptic(intensity: 0.5)
+            return
+        }
+        ink.append(point)
+        if sample.distance > 170 {
+            finish(correct: false)
+            return
+        }
+        if sample.distance < 118, sample.progress + 0.06 >= covered, sample.progress < covered + 0.5 {
+            let previous = covered
+            covered = max(covered, sample.progress)
+            emitStrokeTraceHaptic(from: previous, to: covered)
+        }
+        if covered >= 0.9 {
+            completeStroke()
+        }
+    }
+
+    private var currentMedian: [CGPoint] {
+        guard guide.strokes.indices.contains(strokeIndex) else { return [] }
+        return guide.strokes[strokeIndex].median.map { HanziStrokeGuide.map($0, in: StrokePracticeBoard.drawingRect) }
+    }
+
+    private func pulseStrokeHaptic(intensity: Float) {
+        PracticeStrokeHaptics.tick(intensity: intensity)
+        strokeSensoryTick += 1
+    }
+
+    private func emitStrokeTraceHaptic(from previous: CGFloat, to newValue: CGFloat) {
+        guard newValue > previous + 0.006 else { return }
+        let step: CGFloat = 0.08
+        var milestone = max(lastHapticMilestone, 0)
+        while milestone + step <= newValue {
+            milestone += step
+            if milestone <= 0.97 {
+                pulseStrokeHaptic(intensity: 0.58)
+            }
+        }
+        lastHapticMilestone = milestone
+    }
+
+    private func completeStroke() {
+        ink = []
+        engaged = false
+        covered = 0
+        lastHapticMilestone = -1
+        advancedThisDrag = true
+        let next = strokeIndex + 1
+        if next >= guide.strokes.count {
+            if finishedRounds == 0 {
+                finishedRounds = 1
+                strokeIndex = 0
+                armIdleTimer()
+                SpeechService.shared.speak("来，再写一遍！", screen: .segment3)
+            } else {
+                strokeIndex = next
+                finish(correct: true)
+            }
+        } else {
+            strokeIndex = next
+        }
+    }
+
+    /// 页面 22 回到 Hub 时第三段完成；页面 25 不改完成状态，练习环仍是两段橙色。
+    private func returnToHub() {
+        if feedback == .correct {
+            let record = CharacterProgressStore.record(for: character, in: modelContext)
+            record.segment3Complete = true
+            record.mastery = .solid
+            try? modelContext.save()
+            path.append(SnapZiRoute.segmentCelebration(character, 3))
+        } else {
+            PracticeReplay.finish(path: &path, character: character, finished: 3, pops: 2)
+        }
+    }
+
+    private func finish(correct: Bool) {
+        guard feedback == nil else { return }
+        ink = []
+        feedback = correct ? .correct : .wrong
+        idleToken += 1
+        if correct {
+            FeedbackSound.shared.playCorrect()
+        } else {
+            FeedbackSound.shared.playWrong()
+        }
+    }
+
+    private func armIdleTimer() {
+        idleToken += 1
+        let token = idleToken
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(10))
+            guard token == idleToken, feedback == nil else { return }
+            finish(correct: false)
         }
     }
 }
 
-struct PencilCanvasRepresentable: UIViewRepresentable {
-    @Binding var drawing: PKDrawing
+/// 灰色整字上，当前这一笔有箭头。手指的轨迹原样留下，写到尽头后收成这一笔的轮廓。
+private struct StrokePracticeBoard: View {
+    let strokes: [HanziStrokeGuide.Stroke]
+    var completed: Int
+    var ink: [CGPoint]
+    var covered: CGFloat
+    var finishedColor: Color = .black
 
-    func makeUIView(context: Context) -> PKCanvasView {
-        let view = PKCanvasView()
-        view.drawingPolicy = .anyInput
-        view.tool = PKInkingTool(.pen, color: .orange, width: 8)
-        view.backgroundColor = .clear
-        view.delegate = context.coordinator
-        return view
-    }
+    static let drawingRect = CGRect(x: 24, y: 24, width: 452, height: 452)
 
-    func updateUIView(_ uiView: PKCanvasView, context: Context) {
-        if uiView.drawing != drawing {
-            uiView.drawing = drawing
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.white)
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(Color.gray.opacity(0.55), lineWidth: 10)
+            GridCross(bounds: Self.drawingRect)
+            ForEach(Array(strokes.enumerated()), id: \.offset) { index, stroke in
+                let outline = HanziStrokeGuide.outlinePath(stroke, in: Self.drawingRect)
+                outline.fill(
+                    index < completed ? finishedColor : Segment3StrokeInk.settled,
+                    style: FillStyle(eoFill: true)
+                )
+            }
+            if strokes.indices.contains(completed) {
+                StrokeDirectionGuide(
+                    median: strokes[completed].median.map { HanziStrokeGuide.map($0, in: Self.drawingRect) },
+                    covered: covered
+                )
+            }
+            inkPath
+                .stroke(
+                    Color(white: 0.18),
+                    style: StrokeStyle(lineWidth: 34, lineCap: .round, lineJoin: .round)
+                )
         }
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator(drawing: $drawing) }
-
-    final class Coordinator: NSObject, PKCanvasViewDelegate {
-        @Binding var drawing: PKDrawing
-        init(drawing: Binding<PKDrawing>) { _drawing = drawing }
-        func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
-            drawing = canvasView.drawing
+    private var inkPath: Path {
+        var path = Path()
+        guard let first = ink.first else { return path }
+        path.move(to: first)
+        for point in ink.dropFirst() {
+            path.addLine(to: point)
         }
+        return path
+    }
+}
+
+/// 当前这一笔的虚线箭头。已经写过的部分收起来。
+private struct StrokeDirectionGuide: View {
+    let median: [CGPoint]
+    var covered: CGFloat
+
+    var body: some View {
+        let remaining = StrokeTrace.suffix(of: median, from: covered)
+        if remaining.count >= 2, let start = remaining.first, let end = remaining.last {
+            Path { path in
+                path.move(to: start)
+                for point in remaining.dropFirst() {
+                    path.addLine(to: point)
+                }
+            }
+            .stroke(
+                AppTheme.orange,
+                style: StrokeStyle(lineWidth: 5, lineCap: .round, dash: [9, 7])
+            )
+            Circle()
+                .fill(AppTheme.orange)
+                .frame(width: 36, height: 36)
+                .overlay {
+                    Image(systemName: "arrow.down")
+                        .font(.system(size: 16, weight: .heavy))
+                        .foregroundStyle(.white)
+                }
+                .rotationEffect(.radians(StrokeTrace.angle(from: start, to: remaining.dropFirst().first ?? end) - .pi / 2))
+                .position(start)
+            Image(systemName: "arrowtriangle.right.fill")
+                .font(.system(size: 18, weight: .bold))
+                .foregroundStyle(AppTheme.orange)
+                .rotationEffect(.radians(StrokeTrace.angle(from: remaining.dropLast().last ?? start, to: end)))
+                .position(end)
+        }
+    }
+}
+
+private enum StrokeTrace {
+    static func sample(_ points: [CGPoint], near finger: CGPoint) -> (distance: CGFloat, progress: CGFloat) {
+        guard points.count >= 2 else { return (.greatestFiniteMagnitude, 0) }
+        var lengths: [CGFloat] = []
+        var total: CGFloat = 0
+        for index in 0..<(points.count - 1) {
+            let length = hypot(points[index + 1].x - points[index].x, points[index + 1].y - points[index].y)
+            lengths.append(length)
+            total += length
+        }
+        var best = CGFloat.greatestFiniteMagnitude
+        var progress: CGFloat = 0
+        var traveled: CGFloat = 0
+        for index in 0..<lengths.count {
+            let start = points[index]
+            let end = points[index + 1]
+            let dx = end.x - start.x
+            let dy = end.y - start.y
+            let denom = dx * dx + dy * dy
+            let raw = denom > 0.01 ? ((finger.x - start.x) * dx + (finger.y - start.y) * dy) / denom : 0
+            let t = max(0, min(1, raw))
+            let distance = hypot(finger.x - (start.x + dx * t), finger.y - (start.y + dy * t))
+            if distance < best {
+                best = distance
+                progress = total > 0 ? (traveled + lengths[index] * t) / total : 0
+            }
+            traveled += lengths[index]
+        }
+        return (best, progress)
+    }
+
+    static func suffix(of points: [CGPoint], from progress: CGFloat) -> [CGPoint] {
+        guard points.count >= 2 else { return points }
+        var lengths: [CGFloat] = []
+        var total: CGFloat = 0
+        for index in 0..<(points.count - 1) {
+            let length = hypot(points[index + 1].x - points[index].x, points[index + 1].y - points[index].y)
+            lengths.append(max(length, 0.001))
+            total += max(length, 0.001)
+        }
+        let target = min(max(progress, 0), 1) * total
+        var traveled: CGFloat = 0
+        for index in 0..<lengths.count {
+            let next = traveled + lengths[index]
+            if next >= target {
+                let t = (target - traveled) / lengths[index]
+                let start = points[index]
+                let end = points[index + 1]
+                let cut = CGPoint(x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t)
+                return [cut] + Array(points.suffix(from: index + 1))
+            }
+            traveled = next
+        }
+        return [points[points.count - 1]]
+    }
+
+    static func angle(from start: CGPoint, to end: CGPoint) -> CGFloat {
+        atan2(end.y - start.y, end.x - start.x)
     }
 }

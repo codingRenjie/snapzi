@@ -51,5 +51,8 @@ struct PhotoConfirmPageView: View {
             advanceAfterCrop = false
             path.append(SnapZiRoute.photoWordLink(character))
         }
+        .onAppear {
+            KeyboardWarmup.prewarmIfNeeded()
+        }
     }
 }

@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import UIKit
 
 struct CharacterHubView: View {
     @Environment(\.modelContext) private var modelContext
@@ -48,7 +49,7 @@ struct CharacterHubView: View {
                         VStack(alignment: .leading, spacing: 24) {
                             HStack(alignment: .center, spacing: 28) {
                                 Text(character)
-                                    .font(.system(size: 168, weight: .black))
+                                    .font(.system(size: 220, weight: .black))
                                     .foregroundStyle(.black)
                                     .minimumScaleFactor(0.7)
                                 if !pendingWords.isEmpty {
@@ -74,18 +75,20 @@ struct CharacterHubView: View {
                             .padding(.trailing, trailingInset)
                     }
 
-                    SnapZiCircleButton(
-                        systemName: "face.smiling",
-                        size: 72,
-                        color: AppTheme.hubOrange,
-                        raised: true,
-                        iconScale: 0.46,
-                        accessibilityTitle: "徽章"
-                    ) {
-                        path.append(SnapZiRoute.characterLibrary)
+                    if deleteMarkedPath == nil {
+                        SnapZiCircleButton(
+                            systemName: "face.smiling",
+                            size: 72,
+                            color: AppTheme.hubOrange,
+                            raised: true,
+                            iconScale: 0.46,
+                            accessibilityTitle: "徽章"
+                        ) {
+                            path.append(SnapZiRoute.characterLibrary)
+                        }
+                        .padding(.top, topInset + 6)
+                        .padding(.trailing, trailingInset + 8)
                     }
-                    .padding(.top, topInset + 6)
-                    .padding(.trailing, trailingInset + 8)
                 }
             }
             .ignoresSafeArea()
@@ -112,6 +115,9 @@ struct CharacterHubView: View {
             if records.isEmpty {
                 _ = CharacterProgressStore.record(for: character, in: modelContext)
             }
+        }
+        .onDisappear {
+            SpeechService.shared.stop(screen: .hub)
         }
     }
 
@@ -164,10 +170,18 @@ struct CharacterHubView: View {
             ScrollView {
                 LazyVGrid(columns: columns, alignment: .leading, spacing: spacing) {
                     ForEach(photos, id: \.persistentModelID) { photo in
+                        let marked = deleteMarkedPath == photo.relativePath
                         HubPhotoTile(
                             photo: photo,
                             side: tile,
-                            showsDelete: deleteMarkedPath == photo.relativePath,
+                            showsDelete: marked,
+                            onTap: {
+                                if deleteMarkedPath != nil {
+                                    deleteMarkedPath = nil
+                                    return
+                                }
+                                SpeechService.shared.speak(photo.wordPhrase, screen: .hub)
+                            },
                             onLongPress: {
                                 deleteMarkedPath = photo.relativePath
                             },
@@ -176,15 +190,22 @@ struct CharacterHubView: View {
                                 showDeleteConfirm = true
                             }
                         )
+                        .zIndex(marked ? 2 : 0)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .topLeading)
+                .padding(.top, deleteMarkedPath == nil ? 0 : 6)
+                .background {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            deleteMarkedPath = nil
+                        }
+                }
             }
+            .scrollClipDisabled(deleteMarkedPath != nil)
             .scrollIndicators(photos.count > 6 ? .visible : .hidden, axes: .vertical)
             .scrollIndicatorsFlash(onAppear: photos.count > 6)
-            .onTapGesture {
-                deleteMarkedPath = nil
-            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(.bottom, 28)
@@ -211,7 +232,14 @@ struct CharacterHubView: View {
             showNeedPhotoAlert = true
             return
         }
+        PracticeReplay.beginPracticeSession(path: &path)
         let progress = record ?? CharacterProgressStore.record(for: character, in: modelContext)
+        if progress.fullyMastered {
+            PracticeReplay.begin(character: character)
+            path.append(SnapZiRoute.segment1(character))
+            return
+        }
+        PracticeReplay.cancel()
         guard let entry = PracticeRouter.nextSegmentEntry(record: progress) else { return }
         switch entry {
         case .segment1:
@@ -222,8 +250,6 @@ struct CharacterHubView: View {
             path.append(SnapZiRoute.segment3Intro(character))
         case .segment3Fixed:
             path.append(SnapZiRoute.segment3Fixed(character))
-        case .segment3Free:
-            path.append(SnapZiRoute.segment3Free(character))
         }
     }
 }
@@ -257,50 +283,109 @@ private struct HubPhotoTile: View {
     let photo: CapturedWordPhoto
     let side: CGFloat
     let showsDelete: Bool
+    var onTap: () -> Void
     var onLongPress: () -> Void
     var onDelete: () -> Void
+
+    @State private var pressed = false
+    @State private var pressStartedAt: Date?
+    @State private var shakeRight = false
+    @State private var shakeTask: Task<Void, Never>?
 
     var body: some View {
         let image = PhotoStorage.load(relativePath: photo.relativePath)
         let corner = max(18, side * 0.12)
+        let labelIsBlack = image?.prefersBlackLabel ?? true
         ZStack(alignment: .topTrailing) {
             ZStack {
                 if let image {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFill()
-                    Text(photo.wordPhrase)
-                        .font(.system(size: side * 0.16, weight: .bold))
-                        .foregroundStyle(.white)
-                        .shadow(color: .black.opacity(0.45), radius: 2, y: 1)
                 } else {
-                    RoundedRectangle(cornerRadius: corner, style: .continuous)
-                        .fill(Color.white.opacity(0.92))
-                    Text(photo.wordPhrase)
-                        .font(.system(size: side * 0.16, weight: .bold))
-                        .foregroundStyle(.black.opacity(0.82))
+                    Color.white.opacity(0.92)
                 }
+                Text(photo.wordPhrase)
+                    .font(.system(size: side * 0.32, weight: .heavy))
+                    .minimumScaleFactor(0.45)
+                    .lineLimit(1)
+                    .foregroundStyle(labelIsBlack ? Color.black : Color.white)
+                    .padding(.horizontal, side * 0.06)
             }
             .frame(width: side, height: side)
             .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
-            .shadow(color: .black.opacity(0.16), radius: 6, y: 3)
             .contentShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
-            .onLongPressGesture(minimumDuration: 0.45) {
+            .onLongPressGesture(minimumDuration: 0.45, maximumDistance: 24, pressing: { isPressing in
+                if isPressing {
+                    pressStartedAt = Date()
+                    pressed = true
+                } else {
+                    let elapsed = Date().timeIntervalSince(pressStartedAt ?? .distantPast)
+                    pressStartedAt = nil
+                    pressed = false
+                    if elapsed < 0.4 {
+                        onTap()
+                    }
+                }
+            }, perform: {
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                 onLongPress()
-            }
+            })
 
             if showsDelete {
                 Button(action: onDelete) {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.title)
+                        .font(.system(size: 30))
                         .symbolRenderingMode(.palette)
                         .foregroundStyle(.white, Color.red)
-                        .shadow(radius: 2)
+                        .frame(width: 44, height: 44)
                 }
                 .buttonStyle(.plain)
-                .offset(x: 8, y: -8)
+                .offset(x: 10, y: -10)
                 .accessibilityLabel("删除照片")
             }
         }
+        .scaleEffect(pressed ? 0.9 : 1)
+        .offset(y: pressed ? 3 : 0)
+        .rotationEffect(.degrees(showsDelete ? (shakeRight ? 1.8 : -1.8) : 0))
+        .animation(showsDelete ? .easeInOut(duration: 0.13) : nil, value: shakeRight)
+        .animation(showsDelete ? nil : .easeOut(duration: 0.12), value: showsDelete)
+        .shadow(
+            color: .black.opacity(pressed ? 0.16 : 0.28),
+            radius: pressed ? 2 : 7,
+            x: 0,
+            y: pressed ? 1 : 6
+        )
+        .animation(.spring(response: 0.22, dampingFraction: 0.62), value: pressed)
+        .accessibilityLabel("朗读\(photo.wordPhrase)")
+        .accessibilityHint("长按可以删除")
+        .onAppear { syncShakeAnimation(active: showsDelete) }
+        .onChange(of: showsDelete) { _, active in
+            syncShakeAnimation(active: active)
+        }
+        .onDisappear {
+            stopShakeAnimation()
+        }
+    }
+
+    private func syncShakeAnimation(active: Bool) {
+        stopShakeAnimation()
+        guard active else {
+            shakeRight = false
+            return
+        }
+        shakeRight = false
+        shakeTask = Task { @MainActor in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(130))
+                guard !Task.isCancelled else { return }
+                shakeRight.toggle()
+            }
+        }
+    }
+
+    private func stopShakeAnimation() {
+        shakeTask?.cancel()
+        shakeTask = nil
     }
 }

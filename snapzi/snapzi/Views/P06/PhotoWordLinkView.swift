@@ -10,6 +10,7 @@ struct PhotoWordLinkView: View {
     @State private var pickerWord: String = ""
     @State private var customWord: String = ""
     @State private var previewPath: String?
+    @FocusState private var customWordFocused: Bool
 
     var body: some View {
         let saved = CharacterProgressStore.photos(for: character, in: modelContext)
@@ -54,21 +55,22 @@ struct PhotoWordLinkView: View {
 
                     Text("选推荐词或自己输入")
                         .font(.headline)
+                        .foregroundStyle(.black)
 
                     if !pickerOptions.isEmpty {
-                        Picker("推荐词语", selection: $pickerWord) {
-                            ForEach(pickerOptions, id: \.self) { word in
-                                Text(word).tag(word)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 12) {
+                                ForEach(pickerOptions, id: \.self) { word in
+                                    wordChip(word)
+                                }
                             }
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 6)
                         }
-                        .pickerStyle(.wheel)
-                        .frame(height: 100)
+                        .frame(maxWidth: 420)
                     }
 
-                    TextField("自己输入，如：玻璃门", text: $customWord)
-                        .textFieldStyle(.roundedBorder)
-                        .font(.title3)
-                        .padding(.horizontal, 8)
+                    customWordField
                 }
 
                 VStack(spacing: 32) {
@@ -86,18 +88,65 @@ struct PhotoWordLinkView: View {
         }
         .navigationBarHidden(true)
         .onAppear {
+            KeyboardWarmup.prewarmIfNeeded()
             if pickerWord.isEmpty {
-                pickerWord = pickerOptions.first ?? character
+                pickerWord = pickerOptions.first ?? ""
             }
         }
     }
 
-    private func pickerOptions(from suggested: [String]) -> [String] {
-        var list = suggested
-        if !list.contains(character) {
-            list.insert(character, at: 0)
+    private func wordChip(_ word: String) -> some View {
+        let selected = customWord.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && pickerWord == word
+        return Button {
+            pickerWord = word
+            customWord = ""
+        } label: {
+            Text(word)
+                .font(.title3.bold())
+                .foregroundStyle(.black)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 12)
+                .background(
+                    RoundedRectangle(cornerRadius: 14)
+                        .fill(selected ? AppTheme.orange.opacity(0.35) : Color.white)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14)
+                        .strokeBorder(selected ? AppTheme.orange : Color.black.opacity(0.12), lineWidth: selected ? 2.5 : 1)
+                )
         }
-        return list
+        .buttonStyle(.plain)
+    }
+
+    private var customWordField: some View {
+        TextField(
+            "",
+            text: $customWord,
+            prompt: Text("自己输入，如：玻璃门").foregroundStyle(.white.opacity(0.85))
+        )
+        .focused($customWordFocused)
+        .font(.title3.bold())
+        .foregroundStyle(.white)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .frame(maxWidth: 420)
+        .background(AppTheme.orange, in: RoundedRectangle(cornerRadius: 14))
+        .contentShape(RoundedRectangle(cornerRadius: 14))
+        .onTapGesture {
+            customWordFocused = true
+        }
+        .onChange(of: customWord) { _, newValue in
+            if !newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                pickerWord = ""
+            }
+        }
+    }
+
+    /// 只推荐词语，不把单字「本字」放进候选。
+    private func pickerOptions(from suggested: [String]) -> [String] {
+        suggested
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && $0 != character }
     }
 
     private var resolvedWordPhrase: String {
