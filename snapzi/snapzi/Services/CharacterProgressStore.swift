@@ -46,6 +46,7 @@ enum CharacterProgressStore {
         record.segment2Complete = false
         record.segment3Complete = false
         record.lastStudiedAt = .now
+        ReviewSchedule.clearSchedule(record)
         try? context.save()
     }
 

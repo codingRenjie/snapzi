@@ -22,7 +22,7 @@ struct HomePageView: View {
                     path.append(SnapZiRoute.keywordPick)
                 }
 
-                SnapZiWideButton(title: "复习", systemName: "arrow.counterclockwise", color: AppTheme.brown, disabled: true) {}
+                ReviewLaunchButton(path: $path, systemName: "arrow.counterclockwise", color: AppTheme.brown)
 
                 Spacer()
             }

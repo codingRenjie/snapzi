@@ -1,7 +1,7 @@
 # 拍个字（SnapZi）MVP 功能清单
 
 版本：**规划 v2.0** ｜ 更新：2026-11-02 ｜ Bundle ID：`com.renjie.snapzi`  
-依据：[SnapZi-PRD.md](../SnapZi-PRD.md)、[page-structure.md](./page-structure.md)、[keyword-families.md](./keyword-families.md)
+依据：[SnapZi-PRD.md](./SnapZi-PRD.md)、[page-structure.md](./page-structure.md)、[character-library.md](./character-library.md)、[keywords-p0.json](./keywords-p0.json) ｜ 2.0 入口：[MVP-2.0-kickoff.md](./MVP-2.0-kickoff.md)
 
 ---
 
@@ -22,8 +22,8 @@
 
 | 里程碑 | 状态 | 目标摘要 |
 |--------|------|----------|
-| **MVP 1.0** | **当前阶段（主体已实现）** | **学新字** 全链路：选字 → Hub 拍照 → 三段练习（认读 / 混合题 / 书写）→ 字库与照片库；复习入口 **置灰占位** |
-| **MVP 2.0** | 下一迭代 | **复习**：首页「复习」、字库/照片库「开始复习」→ 复习会话（含页面 28 等）；到期调度 + 简化间隔 |
+| **MVP 1.0** | **已交付（基线 `0ebccab`）** | **学新字** 全链路：选字 → Hub 拍照 → 三段练习（认读 / 混合题 / 书写）→ 字库与照片库；复习入口 **置灰占位** |
+| **MVP 2.0** | **当前阶段** | **复习**：首页「复习」、字库/照片库「开始复习」→ 复习会话（含页面 28 等）；到期调度 + 简化间隔 |
 | **MVP 3.0** | 再下一迭代 | 在 **现有每字三段练习之外**，新增 **游戏化巩固练习** + **短句子练习**（见 §5） |
 
 建议节奏（单人业余）：1.0 收尾 TestFlight → 2.0 复习 3–5 周 → 3.0 巩固与句子 4–8 周（视题型数量而定）。

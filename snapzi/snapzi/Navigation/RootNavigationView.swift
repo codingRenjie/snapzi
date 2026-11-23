@@ -39,6 +39,12 @@ struct RootNavigationView: View {
                         CharacterLibraryView(path: $path)
                     case .photoLibrary:
                         PhotoLibraryView(path: $path)
+                    case .reviewOffer:
+                        ReviewOfferView(path: $path)
+                    case let .reviewNotYet(date):
+                        ReviewNotYetView(path: $path, earliest: date)
+                    case let .reviewSession(isEarly):
+                        ReviewSessionView(path: $path, isEarly: isEarly)
                     }
                 }
         }

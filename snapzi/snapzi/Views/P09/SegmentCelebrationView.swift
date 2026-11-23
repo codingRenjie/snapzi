@@ -56,6 +56,9 @@ struct SegmentCelebrationView: View {
                     character: character,
                     finished: finishedSegment
                 )
+                if finishedSegment == 3, ReviewPromptCenter.take() {
+                    path.append(SnapZiRoute.reviewOffer)
+                }
             }
             Spacer(minLength: 0)
         }

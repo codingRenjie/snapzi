@@ -37,6 +37,10 @@ final class FeedbackSound {
         playWavAfterRecording(player: wrongPlayer, system: wrongSystemSound)
     }
 
+    func playPop() {
+        AudioServicesPlaySystemSound(1104)
+    }
+
     func playStrokeTick() {
         if Bundle.main.url(forResource: "stroke-tick", withExtension: "wav") != nil {
             play(named: "stroke-tick", volume: 0.35, systemFallback: 1104)

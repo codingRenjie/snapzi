@@ -14,4 +14,10 @@ enum SnapZiRoute: Hashable {
     case segmentCelebration(String, Int)
     case characterLibrary
     case photoLibrary
+    /// 学完一个新字后，问要不要复习。
+    case reviewOffer
+    /// 池里有字，但都还没到复习日。参数是最早的那一天。
+    case reviewNotYet(Date)
+    /// 参数：是否为还没到期时的提前复习。
+    case reviewSession(Bool)
 }

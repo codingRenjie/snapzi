@@ -5,6 +5,7 @@ enum SpeechScreen {
     case segment1
     case segment2
     case segment3
+    case review
 }
 
 @MainActor

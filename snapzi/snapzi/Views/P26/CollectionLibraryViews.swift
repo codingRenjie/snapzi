@@ -52,7 +52,7 @@ struct CharacterLibraryView: View {
                         .foregroundStyle(AppTheme.orange)
                     Text(caption)
                         .font(.title2)
-                    SnapZiWideButton(title: "复习", systemName: "arrow.triangle.2.circlepath", disabled: true) {}
+                    ReviewLaunchButton(path: $path, systemName: "arrow.triangle.2.circlepath")
                     Button(toggleTitle) {
                         path.append(toggleRoute)
                     }
@@ -98,7 +98,7 @@ struct PhotoLibraryView: View {
                         .foregroundStyle(AppTheme.orange)
                     Text("你收集了\(photos.count)张照片")
                         .font(.title2)
-                    SnapZiWideButton(title: "复习", systemName: "arrow.triangle.2.circlepath", disabled: true) {}
+                    ReviewLaunchButton(path: $path, systemName: "arrow.triangle.2.circlepath")
                     Button("切换字库") {
                         path.append(SnapZiRoute.characterLibrary)
                     }

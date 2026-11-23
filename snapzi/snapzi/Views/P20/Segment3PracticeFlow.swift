@@ -422,8 +422,14 @@ struct Segment3FixedWritingView: View {
     private func returnToHub() {
         if feedback == .correct {
             let record = CharacterProgressStore.record(for: character, in: modelContext)
+            let wasMastered = record.fullyMastered
             record.segment3Complete = true
-            record.mastery = .solid
+            if !wasMastered && record.fullyMastered {
+                ReviewSchedule.enrollNewlyMastered(record)
+                if ReviewSchedule.hasDueCharacters(excluding: character, in: modelContext) {
+                    ReviewPromptCenter.arm()
+                }
+            }
             try? modelContext.save()
             path.append(SnapZiRoute.segmentCelebration(character, 3))
         } else {

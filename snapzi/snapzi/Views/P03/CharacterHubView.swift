@@ -115,6 +115,9 @@ struct CharacterHubView: View {
             if records.isEmpty {
                 _ = CharacterProgressStore.record(for: character, in: modelContext)
             }
+            if ReviewPromptCenter.take() {
+                path.append(SnapZiRoute.reviewOffer)
+            }
         }
         .onDisappear {
             SpeechService.shared.stop(screen: .hub)
@@ -223,6 +226,7 @@ struct CharacterHubView: View {
             record.segment1Complete = false
             record.segment2Complete = false
             record.segment3Complete = false
+            ReviewSchedule.clearSchedule(record)
             try? modelContext.save()
         }
     }

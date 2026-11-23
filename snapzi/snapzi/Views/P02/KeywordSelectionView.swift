@@ -43,7 +43,7 @@ struct KeywordSelectionView: View {
                     Spacer()
                     Text("暂时没有可新学的字")
                         .font(.title2)
-                    Text("已完成三段练习的字请以后在「复习」中巩固（即将开放）。")
+                    Text("已完成三段练习的字可以在首页「复习」里巩固。")
                         .font(.body)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
