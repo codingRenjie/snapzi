@@ -15,7 +15,12 @@ struct PracticeRingButton: View {
     @State private var ringContracted = false
 
     var body: some View {
-        Button(action: action) {
+        Button {
+            if enabled {
+                FeedbackSound.shared.playTap()
+            }
+            action()
+        } label: {
             ZStack {
                 PracticeRingArcs(
                     segment1Done: enabled && segment1Done,

@@ -23,7 +23,10 @@ struct PhotoCropSheet: View {
             AppTheme.sky.ignoresSafeArea()
             VStack(alignment: .leading, spacing: 16) {
                 HStack {
-                    Button("取消") { dismiss() }
+                    Button("取消") {
+                        FeedbackSound.shared.playTap()
+                        dismiss()
+                    }
                         .font(.title3)
                     Spacer()
                 }
@@ -36,7 +39,10 @@ struct PhotoCropSheet: View {
                     .font(.title3)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity)
-                Button("使用此图") { confirm() }
+                Button("使用此图") {
+                    FeedbackSound.shared.playTap()
+                    confirm()
+                }
                     .font(.title2.bold())
                     .foregroundStyle(.white)
                     .frame(maxWidth: 280, minHeight: 56)

@@ -127,11 +127,12 @@ struct BalloonBoard: View {
         guard released, !locked, !didEnd, failedID == nil, !popped.contains(choice.id) else { return }
         if choice.isCorrect {
             popped.insert(choice.id)
-            FeedbackSound.shared.playPop()
             let correctIDs = Set(choices.filter(\.isCorrect).map(\.id))
             if correctIDs.isSubset(of: popped) {
                 didEnd = true
                 onFinish(choice)
+            } else {
+                FeedbackSound.shared.playBalloon()
             }
         } else {
             didEnd = true
@@ -217,6 +218,7 @@ struct DeliverBoard: View {
     @State private var frames: [String: CGRect] = [:]
     @State private var tokenRest: CGRect = .zero
     @State private var hintDown = false
+    @State private var didLift = false
 
     private let tokenSide: CGFloat = 150
 
@@ -289,14 +291,20 @@ struct DeliverBoard: View {
             DragGesture(coordinateSpace: .named("deliver"))
                 .onChanged { value in
                     guard !locked else { return }
+                    if !didLift, value.translation != .zero {
+                        didLift = true
+                        FeedbackSound.shared.playTap()
+                    }
                     dragOffset = value.translation
                 }
                 .onEnded { value in
                     guard !locked else { return }
+                    didLift = false
                     if let choice = choice(at: value.location) {
                         settle(on: choice)
                         onFinish(choice)
                     } else {
+                        FeedbackSound.shared.playDragReturn()
                         withAnimation(.spring(duration: 0.28)) {
                             dragOffset = .zero
                         }

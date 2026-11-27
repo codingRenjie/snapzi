@@ -294,8 +294,13 @@ struct Segment3FixedWritingView: View {
             .sensoryFeedback(.impact(flexibility: .solid, intensity: 0.85), trigger: strokeSensoryTick)
         }
         .overlay(alignment: .topTrailing) {
-            if feedback != nil {
-                SnapZiCircleButton(systemName: "arrow.right", size: 72, accessibilityTitle: "下一步") {
+            if let feedback {
+                SnapZiCircleButton(
+                    systemName: "arrow.right",
+                    size: 72,
+                    accessibilityTitle: "下一步",
+                    playsTap: feedback != .correct
+                ) {
                     returnToHub()
                 }
                 .padding(.trailing, 24)

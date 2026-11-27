@@ -58,6 +58,7 @@ struct KeywordSelectionView: View {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 16)], spacing: 16) {
                             ForEach(pickableKeywords) { entry in
                                 KeywordTile(entry: entry, isSelected: selected?.char == entry.char) {
+                                    SpeechService.shared.speak(entry.char, screen: .keyword)
                                     selected = entry
                                 }
                             }
@@ -68,8 +69,13 @@ struct KeywordSelectionView: View {
             }
         }
         .navigationBarHidden(true)
+        .onDisappear {
+            SpeechService.shared.stop(screen: .keyword)
+        }
         .alert("请先选一个汉字", isPresented: $showNeedPickAlert) {
-            Button("好", role: .cancel) {}
+            Button("好", role: .cancel) {
+                FeedbackSound.shared.playTap()
+            }
         }
     }
 }

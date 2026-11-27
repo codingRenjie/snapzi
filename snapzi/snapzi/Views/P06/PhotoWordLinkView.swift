@@ -26,6 +26,7 @@ struct PhotoWordLinkView: View {
                     VStack(spacing: 10) {
                         ForEach(saved, id: \.relativePath) { photo in
                             Button {
+                                FeedbackSound.shared.playTap()
                                 previewPath = photo.relativePath
                                 pickerWord = photo.wordPhrase
                                 customWord = ""
@@ -98,6 +99,7 @@ struct PhotoWordLinkView: View {
     private func wordChip(_ word: String) -> some View {
         let selected = customWord.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && pickerWord == word
         return Button {
+            FeedbackSound.shared.playTap()
             pickerWord = word
             customWord = ""
         } label: {
@@ -133,6 +135,7 @@ struct PhotoWordLinkView: View {
         .background(AppTheme.orange, in: RoundedRectangle(cornerRadius: 14))
         .contentShape(RoundedRectangle(cornerRadius: 14))
         .onTapGesture {
+            FeedbackSound.shared.playTap()
             customWordFocused = true
         }
         .onChange(of: customWord) { _, newValue in

@@ -16,6 +16,7 @@ struct CharacterLibraryView: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 80), spacing: 12)], spacing: 12) {
                 ForEach(mastered, id: \.character) { item in
                     Button {
+                        FeedbackSound.shared.playTap()
                         path.append(SnapZiRoute.characterHub(item.character))
                     } label: {
                         Text(item.character)
@@ -54,6 +55,7 @@ struct CharacterLibraryView: View {
                         .font(.title2)
                     ReviewLaunchButton(path: $path, systemName: "arrow.triangle.2.circlepath")
                     Button(toggleTitle) {
+                        FeedbackSound.shared.playTap()
                         path.append(toggleRoute)
                     }
                     .buttonStyle(.borderedProminent)
@@ -100,6 +102,7 @@ struct PhotoLibraryView: View {
                         .font(.title2)
                     ReviewLaunchButton(path: $path, systemName: "arrow.triangle.2.circlepath")
                     Button("切换字库") {
+                        FeedbackSound.shared.playTap()
                         path.append(SnapZiRoute.characterLibrary)
                     }
                     .buttonStyle(.borderedProminent)

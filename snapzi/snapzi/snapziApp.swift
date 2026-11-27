@@ -17,3 +17,4 @@ struct snapziApp: App {
         .modelContainer(sharedModelContainer)
     }
 }
+   

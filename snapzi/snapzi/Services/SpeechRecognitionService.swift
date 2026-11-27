@@ -47,6 +47,11 @@ final class SpeechRecognitionService: NSObject {
         await withCheckedContinuation { scheduleRelease($0) }
     }
 
+    /// 跟读过程中插一句短效果音，不关掉麦克风。
+    func playCaptureCue(named name: String, volume: Float) -> Bool {
+        capture?.playCue(named: name, volume: volume) ?? false
+    }
+
     /// 读音题答对/答错前：停引擎并切到播放会话，再播短音效。
     func drainRecordingForFeedback() async {
         stopListening()
@@ -131,14 +136,16 @@ private final class SpeechCapture: @unchecked Sendable {
     private nonisolated(unsafe) var engine: AVAudioEngine?
     private nonisolated(unsafe) var task: SFSpeechRecognitionTask?
     private nonisolated(unsafe) var tapInstalled = false
+    private nonisolated(unsafe) var cuePlayer: AVAudioPlayerNode?
+    private nonisolated(unsafe) var cueBuffers: [String: AVAudioPCMBuffer] = [:]
 
     nonisolated init() {}
 
     nonisolated func start(recognizer: SFSpeechRecognizer, sink: RecognitionSink) async throws {
         try await AudioSessionActivation.activate(
-            category: .record,
+            category: .playAndRecord,
             mode: .measurement,
-            options: .duckOthers
+            options: [.defaultToSpeaker, .duckOthers]
         )
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             Task.detached { @concurrent in
@@ -162,9 +169,36 @@ private final class SpeechCapture: @unchecked Sendable {
         end()
     }
 
+    /// 录音引擎还在时播木琴短音。成功就不要再改音频会话。
+    fileprivate nonisolated func playCue(named name: String, volume: Float) -> Bool {
+        gate.lock()
+        defer { gate.unlock() }
+        guard let cuePlayer, let engine, engine.isRunning else { return false }
+        guard let buffer = buffer(named: name) else { return false }
+        cuePlayer.volume = volume
+        cuePlayer.scheduleBuffer(buffer, at: nil, options: .interrupts, completionHandler: nil)
+        if !cuePlayer.isPlaying {
+            cuePlayer.play()
+        }
+        return true
+    }
+
+    private nonisolated func buffer(named name: String) -> AVAudioPCMBuffer? {
+        if let cached = cueBuffers[name] { return cached }
+        guard let url = Bundle.main.url(forResource: name, withExtension: "wav"),
+              let file = try? AVAudioFile(forReading: url),
+              let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)),
+              (try? file.read(into: buffer)) != nil
+        else { return nil }
+        cueBuffers[name] = buffer
+        return buffer
+    }
+
     private nonisolated func end() {
         task?.cancel()
         task = nil
+        cuePlayer?.stop()
+        cuePlayer = nil
         guard let engine else { return }
         if engine.isRunning {
             engine.stop()
@@ -179,6 +213,12 @@ private final class SpeechCapture: @unchecked Sendable {
     fileprivate nonisolated func begin(recognizer: SFSpeechRecognizer, sink: RecognitionSink) throws {
         let engine = AVAudioEngine()
         self.engine = engine
+        let player = AVAudioPlayerNode()
+        engine.attach(player)
+        if let cueFormat = buffer(named: "glyph-match")?.format ?? buffer(named: "ui-tap")?.format {
+            engine.connect(player, to: engine.mainMixerNode, format: cueFormat)
+            cuePlayer = player
+        }
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
         let input = engine.inputNode
@@ -190,6 +230,7 @@ private final class SpeechCapture: @unchecked Sendable {
         engine.prepare()
         do {
             try engine.start()
+            cuePlayer?.play()
         } catch {
             end()
             throw error

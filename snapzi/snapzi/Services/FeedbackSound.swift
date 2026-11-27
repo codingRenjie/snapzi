@@ -1,118 +1,171 @@
 import AVFoundation
-import AudioToolbox
 
-/// 进入答对 / 答错页时播放的短提示音。
+/// 全 App 效果音。一套木琴，三层响度。缺文件时不播系统音。
+/// 新的一声会停掉上一声。结果声先停朗读；触碰声不打断朗读。
 @MainActor
 final class FeedbackSound {
     static let shared = FeedbackSound()
 
-    private var correctPlayer: AVAudioPlayer?
-    private var wrongPlayer: AVAudioPlayer?
+    private enum Cue: String {
+        case tap = "ui-tap"
+        case listenOpen = "listen-open"
+        case glyphMatch = "glyph-match"
+        case correct = "answer-correct"
+        case wrong = "answer-wrong"
+        case stroke = "stroke-tick"
+        case balloon = "balloon-pop"
+        case dragReturn = "drag-return"
+        case celebration = "stage-celebration"
 
-    /// 与 `AudioServicesPlaySystemSound` 对应的短促提示（答对 / 答错）。
-    private let correctSystemSound: SystemSoundID = 1114
-    private let wrongSystemSound: SystemSoundID = 1053
+        var volume: Float {
+            switch self {
+            case .tap: return 0.22
+            case .stroke: return 0.18
+            case .listenOpen: return 0.28
+            case .glyphMatch: return 0.30
+            case .dragReturn, .balloon: return 0.32
+            case .wrong: return 0.40
+            case .correct: return 0.55
+            case .celebration: return 0.62
+            }
+        }
+
+        /// 答对、答错、庆祝要先离开朗读（跟读还要离开录音）。
+        var stopsSpeech: Bool {
+            switch self {
+            case .correct, .wrong, .celebration: return true
+            default: return false
+            }
+        }
+    }
+
+    private var players: [Cue: AVAudioPlayer] = [:]
+    private var active: AVAudioPlayer?
+    private var token = 0
+    private var lastStrokeTick: ContinuousClock.Instant?
 
     private init() {
-        correctPlayer = makePlayer(named: "answer-correct")
-        wrongPlayer = makePlayer(named: "answer-wrong")
+        for cue in [Cue.tap, .listenOpen, .glyphMatch, .correct, .wrong, .stroke, .balloon, .dragReturn, .celebration] {
+            players[cue] = makePlayer(named: cue.rawValue)
+        }
+    }
+
+    func playTap() {
+        play(.tap)
+    }
+
+    /// 按下麦克风。播完再开录音，避免切会话把这一声截掉。
+    func playListenOpen() async {
+        let expected = beginExclusive()
+        if !startNow(.listenOpen) {
+            try? await AudioSessionActivation.prepareForFeedbackPlayback()
+            guard expected == token else { return }
+            _ = startNow(.listenOpen)
+        }
+        try? await Task.sleep(for: .milliseconds(200))
+    }
+
+    /// 跟读里新变绿的字。最后一个字不走这里。
+    func playGlyphMatch() {
+        let expected = beginExclusive()
+        if SpeechRecognitionService.shared.playCaptureCue(named: Cue.glyphMatch.rawValue, volume: Cue.glyphMatch.volume) {
+            return
+        }
+        guard expected == token else { return }
+        startNow(.glyphMatch)
     }
 
     func playCorrect() {
-        play(player: correctPlayer, systemFallback: correctSystemSound)
+        play(.correct)
     }
 
     func playWrong() {
-        play(player: wrongPlayer, systemFallback: wrongSystemSound)
+        play(.wrong)
     }
 
-    /// 读音题答对：先立刻播系统音（不依赖 AVAudioSession 切换），再异步尝试 wav。
+    /// 跟读判完：先离开录音会话，再只播一声 wav。
     func playCorrectAfterRecording() {
-        playImmediate(system: correctSystemSound)
-        playWavAfterRecording(player: correctPlayer, system: correctSystemSound)
+        play(.correct, afterRecording: true)
     }
 
     func playWrongAfterRecording() {
-        playImmediate(system: wrongSystemSound)
-        playWavAfterRecording(player: wrongPlayer, system: wrongSystemSound)
+        play(.wrong, afterRecording: true)
     }
 
-    func playPop() {
-        AudioServicesPlaySystemSound(1104)
-    }
-
+    /// 没有触感马达时的笔尖。朗读期间不播，大约每 120 毫秒最多一声。
     func playStrokeTick() {
-        if Bundle.main.url(forResource: "stroke-tick", withExtension: "wav") != nil {
-            play(named: "stroke-tick", volume: 0.35, systemFallback: 1104)
-            return
-        }
-        AudioServicesPlaySystemSound(1104)
+        if SpeechService.shared.isSpeaking { return }
+        let now = ContinuousClock.now
+        if let lastStrokeTick, now - lastStrokeTick < .milliseconds(120) { return }
+        lastStrokeTick = now
+        play(.stroke)
+    }
+
+    func playBalloon() {
+        play(.balloon)
+    }
+
+    func playDragReturn() {
+        play(.dragReturn)
     }
 
     func playCelebration() {
-        if Bundle.main.url(forResource: "segment-celebration", withExtension: "wav") != nil {
-            play(named: "segment-celebration", systemFallback: correctSystemSound)
-            return
-        }
-        playCorrect()
-        Task {
-            try? await Task.sleep(for: .milliseconds(320))
-            playCorrect()
-        }
+        play(.celebration)
     }
 
-    private func playImmediate(system: SystemSoundID) {
-        AudioServicesPlaySystemSound(system)
-    }
-
-    private func playWavAfterRecording(player: AVAudioPlayer?, system: SystemSoundID) {
-        guard let player else { return }
-        Task {
-            try? await Task.sleep(for: .milliseconds(80))
-            try? await AudioSessionActivation.prepareForFeedbackPlayback()
-            playPlayerNow(player, systemFallback: system)
-        }
-    }
-
-    private func play(named name: String, volume: Float = 1, systemFallback: SystemSoundID) {
-        guard let url = Bundle.main.url(forResource: name, withExtension: "wav") else {
-            AudioServicesPlaySystemSound(systemFallback)
-            return
-        }
-        guard let player = try? AVAudioPlayer(contentsOf: url) else {
-            AudioServicesPlaySystemSound(systemFallback)
-            return
-        }
-        player.volume = volume
-        playPrepared(player: player, systemFallback: systemFallback)
-    }
-
-    private func play(player: AVAudioPlayer?, systemFallback: SystemSoundID) {
-        guard let player else {
-            AudioServicesPlaySystemSound(systemFallback)
-            return
-        }
-        playPrepared(player: player, systemFallback: systemFallback)
-    }
-
-    private func playPrepared(player: AVAudioPlayer, systemFallback: SystemSoundID) {
-        Task {
-            await SpeechRecognitionService.shared.awaitCaptureIdle()
+    private func play(_ cue: Cue, afterRecording: Bool = false) {
+        let expected = beginExclusive()
+        if cue.stopsSpeech {
             SpeechService.shared.stop()
-            try? await Task.sleep(for: .milliseconds(100))
-            try? await AudioSessionActivation.prepareForFeedbackPlayback()
-            try? await Task.sleep(for: .milliseconds(40))
-            playPlayerNow(player, systemFallback: systemFallback)
+        }
+        let session = AVAudioSession.sharedInstance()
+        let capturing = session.category == .record || session.category == .playAndRecord
+        if !cue.stopsSpeech {
+            if capturing {
+                _ = SpeechRecognitionService.shared.playCaptureCue(named: cue.rawValue, volume: cue.volume)
+                return
+            }
+            // 刚装好时会话还是环境音。这时 play() 会返回成功，但静音开关下实际没有声音，也不能就此停下。
+            let ready = session.category == .playback && session.mode == .default
+            if ready, startNow(cue) { return }
+            Task {
+                try? await AudioSessionActivation.prepareForFeedbackPlayback()
+                guard expected == token else { return }
+                let now = AVAudioSession.sharedInstance()
+                if now.category == .record || now.category == .playAndRecord { return }
+                _ = startNow(cue)
+            }
+            return
+        }
+        Task {
+            if afterRecording {
+                await SpeechRecognitionService.shared.drainRecordingForFeedback()
+            } else {
+                await SpeechRecognitionService.shared.awaitCaptureIdle()
+                try? await AudioSessionActivation.prepareForFeedbackPlayback()
+            }
+            try? await Task.sleep(for: .milliseconds(50))
+            guard expected == token else { return }
+            startNow(cue)
         }
     }
 
-    private func playPlayerNow(_ player: AVAudioPlayer, systemFallback: SystemSoundID) {
+    private func beginExclusive() -> Int {
+        token += 1
+        active?.stop()
+        active = nil
+        return token
+    }
+
+    @discardableResult
+    private func startNow(_ cue: Cue) -> Bool {
+        guard let player = players[cue] else { return false }
+        player.volume = cue.volume
         player.currentTime = 0
         player.prepareToPlay()
-        if player.play() { return }
-        player.prepareToPlay()
-        if player.play() { return }
-        AudioServicesPlaySystemSound(systemFallback)
+        guard player.play() else { return false }
+        active = player
+        return true
     }
 
     private func makePlayer(named name: String) -> AVAudioPlayer? {

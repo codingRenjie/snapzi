@@ -52,6 +52,12 @@ struct CharacterHubView: View {
                                     .font(.system(size: 220, weight: .black))
                                     .foregroundStyle(.black)
                                     .minimumScaleFactor(0.7)
+                                    .contentShape(Rectangle())
+                                    .onTapGesture {
+                                        SpeechService.shared.speak(character, screen: .hub)
+                                    }
+                                    .accessibilityAddTraits(.isButton)
+                                    .accessibilityLabel("\(character)的读音")
                                 if !pendingWords.isEmpty {
                                     VStack(alignment: .leading, spacing: 10) {
                                         ForEach(pendingWords, id: \.self) { word in
@@ -95,15 +101,19 @@ struct CharacterHubView: View {
         }
         .navigationBarHidden(true)
         .alert("请先拍至少一张照片", isPresented: $showNeedPhotoAlert) {
-            Button("好", role: .cancel) {}
+            Button("好", role: .cancel) {
+                FeedbackSound.shared.playTap()
+            }
         }
         .alert("删除这张照片？", isPresented: $showDeleteConfirm) {
             Button("删除", role: .destructive) {
+                FeedbackSound.shared.playTap()
                 if let photoPendingDelete {
                     deletePhoto(photoPendingDelete)
                 }
             }
             Button("取消", role: .cancel) {
+                FeedbackSound.shared.playTap()
                 photoPendingDelete = nil
             }
         } message: {
@@ -186,6 +196,7 @@ struct CharacterHubView: View {
                                 SpeechService.shared.speak(photo.wordPhrase, screen: .hub)
                             },
                             onLongPress: {
+                                FeedbackSound.shared.playTap()
                                 deleteMarkedPath = photo.relativePath
                             },
                             onDelete: {
@@ -337,7 +348,10 @@ private struct HubPhotoTile: View {
             })
 
             if showsDelete {
-                Button(action: onDelete) {
+                Button {
+                    FeedbackSound.shared.playTap()
+                    onDelete()
+                } label: {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 30))
                         .symbolRenderingMode(.palette)

@@ -40,7 +40,7 @@ struct Segment1PracticeFlow: View {
                         }
                         Spacer()
                         if phase == .correct || phase == .wrong {
-                            SnapZiCircleButton(systemName: "arrow.right", size: 72, accessibilityTitle: "下一题") {
+                            SnapZiCircleButton(systemName: "arrow.right", size: 72, accessibilityTitle: "下一题", playsTap: false) {
                                 goNext(afterSuccess: phase == .correct)
                             }
                         }
@@ -135,6 +135,8 @@ struct Segment1PracticeFlow: View {
         phase = .recording
         let generation = invalidateListening()
         Task {
+            await FeedbackSound.shared.playListenOpen()
+            guard generation == listenGeneration, phase == .recording else { return }
             let authorized = await SpeechRecognitionService.shared.requestAuthorization()
             guard generation == listenGeneration, phase == .recording else { return }
             guard authorized else {
@@ -168,9 +170,15 @@ struct Segment1PracticeFlow: View {
 
     private func applyMatch(_ recognition: String, word: String) {
         guard !recognition.isEmpty else { return }
-        matched = SpeechRecognitionService.matchedCharacterIndices(in: word, recognition: recognition)
+        let next = SpeechRecognitionService.matchedCharacterIndices(in: word, recognition: recognition)
+        let gained = next.subtracting(matched)
+        matched = next
         if matched.count == word.count {
             finishQuestion(success: true)
+            return
+        }
+        if !gained.isEmpty {
+            FeedbackSound.shared.playGlyphMatch()
         }
     }
 
@@ -183,9 +191,6 @@ struct Segment1PracticeFlow: View {
         } else {
             FeedbackSound.shared.playWrongAfterRecording()
         }
-        Task {
-            await SpeechRecognitionService.shared.drainRecordingForFeedback()
-        }
     }
 
     @discardableResult
@@ -195,6 +200,10 @@ struct Segment1PracticeFlow: View {
     }
 
     private func goNext(afterSuccess: Bool) {
+        let opensCelebration = afterSuccess && session.isLast
+        if !opensCelebration {
+            FeedbackSound.shared.playTap()
+        }
         guard afterSuccess else {
             beginQuestion()
             return
@@ -226,6 +235,7 @@ struct BreathingMicButton: View {
             raised: true,
             iconScale: 0.44,
             accessibilityTitle: "录音",
+            playsTap: false,
             action: action
         )
         .scaleEffect(expanded ? 1.08 : 0.94)

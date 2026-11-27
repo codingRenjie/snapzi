@@ -4,6 +4,7 @@ import Speech
 /// 首次打开 App 时依次请求相机、麦克风与语音识别，避免练习/拍照流程中弹窗打断节奏。
 enum SnapZiPermissions {
     static func warmUpOnLaunch() async {
+        try? await AudioSessionActivation.prepareForFeedbackPlayback()
         async let audioPrewarm: Void = SpeechService.shared.prewarmForPractice()
         await requestCameraIfNeeded()
         await requestMicrophoneIfNeeded()

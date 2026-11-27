@@ -19,7 +19,9 @@ struct ReviewLaunchButton: View {
             }
         }
         .alert("先学新字再复习", isPresented: $showLearnFirst) {
-            Button("好", role: .cancel) {}
+            Button("好", role: .cancel) {
+                FeedbackSound.shared.playTap()
+            }
         }
     }
 }
@@ -406,9 +408,7 @@ struct ReviewSessionView: View {
         if choice.isCorrect {
             pickedID = choice.id
             feedback = .correct
-            if currentQuestion?.style != .balloons {
-                FeedbackSound.shared.playCorrect()
-            }
+            FeedbackSound.shared.playCorrect()
             advanceToken += 1
         } else {
             pickedID = choice.id
@@ -454,7 +454,9 @@ struct ReviewSessionView: View {
         guard phase != .result else { return }
         commitIfNeeded()
         phase = .result
-        FeedbackSound.shared.playCelebration()
+        if retryMisses == 0 {
+            FeedbackSound.shared.playCelebration()
+        }
     }
 
     private func commitIfNeeded() {

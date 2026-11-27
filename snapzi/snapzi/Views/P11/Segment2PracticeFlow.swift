@@ -50,7 +50,8 @@ struct Segment2PracticeFlow: View {
                     SnapZiCircleButton(
                         systemName: "arrow.right",
                         size: hidesBackAfterAnswer ? 72 : 78,
-                        accessibilityTitle: "下一题"
+                        accessibilityTitle: "下一题",
+                        playsTap: false
                     ) {
                         advance()
                     }
@@ -149,6 +150,10 @@ struct Segment2PracticeFlow: View {
 
     private func advance() {
         guard let feedback else { return }
+        let opensCelebration = feedback == .correct && session.isLast
+        if !opensCelebration {
+            FeedbackSound.shared.playTap()
+        }
         guard feedback == .correct else {
             self.feedback = nil
             questionAttempt += 1
@@ -555,6 +560,8 @@ private struct ReadCharacterView: View {
         let generation = listenGeneration + 1
         listenGeneration = generation
         Task {
+            await FeedbackSound.shared.playListenOpen()
+            guard generation == listenGeneration, phase == .recording, feedback == nil else { return }
             let authorized = await SpeechRecognitionService.shared.requestAuthorization()
             guard generation == listenGeneration, phase == .recording, feedback == nil else { return }
             guard authorized else {
@@ -573,14 +580,14 @@ private struct ReadCharacterView: View {
         try? await SpeechRecognitionService.shared.startListening { partial in
             Task { @MainActor in
                 guard generation == listenGeneration, phase == .recording, feedback == nil else { return }
-                if partial.contains(character) {
+                if PronunciationMatch.accepts(character: character, recognition: partial) {
                     finish(success: true)
                 }
             }
         } onFinish: { final in
             Task { @MainActor in
                 guard generation == listenGeneration, phase == .recording, feedback == nil else { return }
-                if final.contains(character) {
+                if PronunciationMatch.accepts(character: character, recognition: final) {
                     finish(success: true)
                     return
                 }
@@ -599,9 +606,6 @@ private struct ReadCharacterView: View {
             FeedbackSound.shared.playCorrectAfterRecording()
         } else {
             FeedbackSound.shared.playWrongAfterRecording()
-        }
-        Task {
-            await SpeechRecognitionService.shared.drainRecordingForFeedback()
         }
     }
 }

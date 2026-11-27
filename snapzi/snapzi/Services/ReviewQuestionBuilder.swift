@@ -112,20 +112,20 @@ enum ReviewQuestionBuilder {
         case classic(Difficulty)
     }
 
-    /// 开头是闪照，结尾是看图认字。中间一定放进气球和拖拽（做得到的时候），其余用原来的题穿插。
+    /// 每轮都包含闪照，做得到时也包含气球和拖拽，其余用原来的题补满。顺序每次打乱。
     private static func activityPlan(includeBalloons: Bool, includeDeliver: Bool) -> [Slot] {
         let count = Int.random(in: 5...7)
-        var middle: [Slot] = []
-        if includeBalloons { middle.append(.balloons) }
-        if includeDeliver { middle.append(.deliver) }
+        var slots: [Slot] = [.flash, .classic(.easy)]
+        if includeBalloons { slots.append(.balloons) }
+        if includeDeliver { slots.append(.deliver) }
         let fillers: [Slot] = [.classic(.hard), .classic(.medium)]
         var fillerIndex = 0
-        while middle.count < count - 2 {
-            middle.append(fillers[fillerIndex % fillers.count])
+        while slots.count < count {
+            slots.append(fillers[fillerIndex % fillers.count])
             fillerIndex += 1
         }
-        middle.shuffle()
-        return [.flash] + middle + [.classic(.easy)]
+        slots.shuffle()
+        return slots
     }
 
     private static func build(

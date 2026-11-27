@@ -9,10 +9,17 @@ struct SnapZiCircleButton: View {
     var raised: Bool = true
     var iconScale: CGFloat = 0.38
     var accessibilityTitle: String?
+    /// 灰色按钮、喇叭、以及会直接进入庆祝页的那一下，不播轻点。
+    var playsTap: Bool = true
     var action: () -> Void
 
     var body: some View {
-        let button = Button(action: action) {
+        let button = Button {
+            if playsTap, !disabled {
+                FeedbackSound.shared.playTap()
+            }
+            action()
+        } label: {
             Image(systemName: systemName)
                 .font(.system(size: size * iconScale, weight: .bold))
                 .foregroundStyle(.white)
@@ -51,10 +58,16 @@ struct SnapZiWideButton: View {
     let systemName: String
     var color: Color = AppTheme.orange
     var disabled: Bool = false
+    var playsTap: Bool = true
     var action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        Button {
+            if playsTap, !disabled {
+                FeedbackSound.shared.playTap()
+            }
+            action()
+        } label: {
             HStack(spacing: 16) {
                 Image(systemName: systemName)
                     .font(.title.bold())

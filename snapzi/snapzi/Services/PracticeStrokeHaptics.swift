@@ -33,7 +33,7 @@ enum PracticeStrokeHaptics {
         }
     }
 
-    /// 沿笔顺推进时调用。有硬件则震；否则极短提示音模拟「笔锋」。
+    /// 沿笔顺推进时调用。有硬件则震；没有马达时用笔尖 wav。
     static func tick(intensity: Float = 0.62) {
         if playCoreHaptic(intensity: intensity) { return }
         let impact = UIImpactFeedbackGenerator(style: .medium)
