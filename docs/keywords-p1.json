@@ -1,0 +1,953 @@
+{
+  "batch": "P1",
+  "version": "2.0-P1",
+  "count": 99,
+  "note": "P1 批次字库 99 字。词表来自 docs/character-library.md。「第一」去掉了括号里的拍摄说明。笔顺在 hanzi-strokes-p1.json，并合并进 hanzi-strokes.json。",
+  "keywords": [
+    {
+      "char": "柜",
+      "tier": "P1",
+      "relatedWords": [
+        "衣柜",
+        "书柜",
+        "鞋柜",
+        "电视柜"
+      ]
+    },
+    {
+      "char": "桌",
+      "tier": "P1",
+      "relatedWords": [
+        "餐桌",
+        "书桌",
+        "圆桌",
+        "电脑桌"
+      ]
+    },
+    {
+      "char": "椅",
+      "tier": "P1",
+      "relatedWords": [
+        "椅子",
+        "摇椅",
+        "小椅子",
+        "宝宝椅"
+      ]
+    },
+    {
+      "char": "床",
+      "tier": "P1",
+      "relatedWords": [
+        "小床",
+        "大床",
+        "床单",
+        "上下床"
+      ]
+    },
+    {
+      "char": "窗",
+      "tier": "P1",
+      "relatedWords": [
+        "窗户",
+        "窗台",
+        "窗帘",
+        "玻璃窗"
+      ]
+    },
+    {
+      "char": "伞",
+      "tier": "P1",
+      "relatedWords": [
+        "雨伞",
+        "太阳伞",
+        "遮阳伞"
+      ]
+    },
+    {
+      "char": "纸",
+      "tier": "P1",
+      "relatedWords": [
+        "纸巾",
+        "白纸",
+        "报纸",
+        "折纸"
+      ]
+    },
+    {
+      "char": "笔",
+      "tier": "P1",
+      "relatedWords": [
+        "铅笔",
+        "画笔",
+        "水彩笔",
+        "笔筒"
+      ]
+    },
+    {
+      "char": "画",
+      "tier": "P1",
+      "relatedWords": [
+        "图画",
+        "画画",
+        "画板",
+        "画册"
+      ]
+    },
+    {
+      "char": "本",
+      "tier": "P1",
+      "relatedWords": [
+        "本子",
+        "绘本",
+        "书本",
+        "作业本"
+      ]
+    },
+    {
+      "char": "面",
+      "tier": "P1",
+      "relatedWords": [
+        "面条",
+        "面包",
+        "方便面",
+        "面粉"
+      ]
+    },
+    {
+      "char": "瓜",
+      "tier": "P1",
+      "relatedWords": [
+        "西瓜",
+        "黄瓜",
+        "南瓜",
+        "瓜子"
+      ]
+    },
+    {
+      "char": "菜",
+      "tier": "P1",
+      "relatedWords": [
+        "白菜",
+        "青菜",
+        "蔬菜",
+        "菜市场"
+      ]
+    },
+    {
+      "char": "肉",
+      "tier": "P1",
+      "relatedWords": [
+        "猪肉",
+        "牛肉",
+        "鸡肉",
+        "肉松"
+      ]
+    },
+    {
+      "char": "鸡",
+      "tier": "P1",
+      "relatedWords": [
+        "小鸡",
+        "鸡蛋",
+        "鸡肉",
+        "公鸡"
+      ]
+    },
+    {
+      "char": "奶",
+      "tier": "P1",
+      "relatedWords": [
+        "牛奶",
+        "酸奶",
+        "奶瓶",
+        "奶奶"
+      ]
+    },
+    {
+      "char": "饼",
+      "tier": "P1",
+      "relatedWords": [
+        "饼干",
+        "月饼",
+        "大饼",
+        "薄饼"
+      ]
+    },
+    {
+      "char": "糖",
+      "tier": "P1",
+      "relatedWords": [
+        "糖果",
+        "白糖",
+        "棒棒糖",
+        "棉花糖"
+      ]
+    },
+    {
+      "char": "豆",
+      "tier": "P1",
+      "relatedWords": [
+        "豆子",
+        "红豆",
+        "绿豆",
+        "土豆"
+      ]
+    },
+    {
+      "char": "饭",
+      "tier": "P1",
+      "relatedWords": [
+        "米饭",
+        "饭碗",
+        "饭店",
+        "晚饭"
+      ]
+    },
+    {
+      "char": "桃",
+      "tier": "P1",
+      "relatedWords": [
+        "桃子",
+        "核桃",
+        "水蜜桃"
+      ]
+    },
+    {
+      "char": "锅",
+      "tier": "P1",
+      "relatedWords": [
+        "电饭锅",
+        "火锅",
+        "锅盖",
+        "平底锅"
+      ]
+    },
+    {
+      "char": "碗",
+      "tier": "P1",
+      "relatedWords": [
+        "饭碗",
+        "大碗",
+        "汤碗",
+        "碗筷"
+      ]
+    },
+    {
+      "char": "瓶",
+      "tier": "P1",
+      "relatedWords": [
+        "水瓶",
+        "花瓶",
+        "奶瓶",
+        "瓶子"
+      ]
+    },
+    {
+      "char": "盆",
+      "tier": "P1",
+      "relatedWords": [
+        "脸盆",
+        "花盆",
+        "水盆",
+        "澡盆"
+      ]
+    },
+    {
+      "char": "牙",
+      "tier": "P1",
+      "relatedWords": [
+        "牙刷",
+        "牙膏",
+        "牙齿",
+        "刷牙"
+      ]
+    },
+    {
+      "char": "巾",
+      "tier": "P1",
+      "relatedWords": [
+        "毛巾",
+        "浴巾",
+        "围巾",
+        "纸巾"
+      ]
+    },
+    {
+      "char": "梯",
+      "tier": "P1",
+      "relatedWords": [
+        "楼梯",
+        "电梯",
+        "梯子",
+        "扶梯"
+      ]
+    },
+    {
+      "char": "场",
+      "tier": "P1",
+      "relatedWords": [
+        "广场",
+        "操场",
+        "游乐场",
+        "停车场"
+      ]
+    },
+    {
+      "char": "市",
+      "tier": "P1",
+      "relatedWords": [
+        "超市",
+        "市场",
+        "城市",
+        "菜市场"
+      ]
+    },
+    {
+      "char": "医",
+      "tier": "P1",
+      "relatedWords": [
+        "医院",
+        "医生",
+        "牙医",
+        "中医"
+      ]
+    },
+    {
+      "char": "发",
+      "tier": "P1",
+      "relatedWords": [
+        "头发",
+        "理发",
+        "沙发"
+      ]
+    },
+    {
+      "char": "高",
+      "tier": "P1",
+      "relatedWords": [
+        "高楼",
+        "高山",
+        "身高",
+        "长高"
+      ]
+    },
+    {
+      "char": "叶",
+      "tier": "P1",
+      "relatedWords": [
+        "树叶",
+        "叶子",
+        "落叶",
+        "绿叶"
+      ]
+    },
+    {
+      "char": "木",
+      "tier": "P1",
+      "relatedWords": [
+        "木头",
+        "木马",
+        "树木",
+        "积木"
+      ]
+    },
+    {
+      "char": "竹",
+      "tier": "P1",
+      "relatedWords": [
+        "竹子",
+        "竹林",
+        "竹叶"
+      ]
+    },
+    {
+      "char": "山",
+      "tier": "P1",
+      "relatedWords": [
+        "大山",
+        "上山",
+        "假山",
+        "山坡"
+      ]
+    },
+    {
+      "char": "石",
+      "tier": "P1",
+      "relatedWords": [
+        "石头",
+        "石子",
+        "石板",
+        "岩石"
+      ]
+    },
+    {
+      "char": "土",
+      "tier": "P1",
+      "relatedWords": [
+        "土地",
+        "泥土",
+        "沙土",
+        "土豆"
+      ]
+    },
+    {
+      "char": "沙",
+      "tier": "P1",
+      "relatedWords": [
+        "沙子",
+        "沙坑",
+        "沙滩",
+        "沙包"
+      ]
+    },
+    {
+      "char": "河",
+      "tier": "P1",
+      "relatedWords": [
+        "小河",
+        "河边",
+        "河流",
+        "河马"
+      ]
+    },
+    {
+      "char": "海",
+      "tier": "P1",
+      "relatedWords": [
+        "大海",
+        "海边",
+        "海滩",
+        "海浪"
+      ]
+    },
+    {
+      "char": "池",
+      "tier": "P1",
+      "relatedWords": [
+        "水池",
+        "池塘",
+        "游泳池",
+        "鱼池"
+      ]
+    },
+    {
+      "char": "天",
+      "tier": "P1",
+      "relatedWords": [
+        "蓝天",
+        "天空",
+        "白天",
+        "天气"
+      ]
+    },
+    {
+      "char": "地",
+      "tier": "P1",
+      "relatedWords": [
+        "土地",
+        "草地",
+        "地上",
+        "大地"
+      ]
+    },
+    {
+      "char": "星",
+      "tier": "P1",
+      "relatedWords": [
+        "星星",
+        "五角星",
+        "星空",
+        "海星"
+      ]
+    },
+    {
+      "char": "雪",
+      "tier": "P1",
+      "relatedWords": [
+        "下雪",
+        "雪花",
+        "雪人",
+        "雪球"
+      ]
+    },
+    {
+      "char": "虫",
+      "tier": "P1",
+      "relatedWords": [
+        "虫子",
+        "毛毛虫",
+        "瓢虫",
+        "昆虫"
+      ]
+    },
+    {
+      "char": "鸭",
+      "tier": "P1",
+      "relatedWords": [
+        "鸭子",
+        "小鸭",
+        "鸭蛋",
+        "烤鸭"
+      ]
+    },
+    {
+      "char": "马",
+      "tier": "P1",
+      "relatedWords": [
+        "小马",
+        "木马",
+        "斑马",
+        "马路"
+      ]
+    },
+    {
+      "char": "牛",
+      "tier": "P1",
+      "relatedWords": [
+        "小牛",
+        "水牛",
+        "牛奶",
+        "蜗牛"
+      ]
+    },
+    {
+      "char": "羊",
+      "tier": "P1",
+      "relatedWords": [
+        "小羊",
+        "山羊",
+        "绵羊",
+        "羊毛"
+      ]
+    },
+    {
+      "char": "贝",
+      "tier": "P1",
+      "relatedWords": [
+        "贝壳",
+        "宝贝",
+        "扇贝"
+      ]
+    },
+    {
+      "char": "眼",
+      "tier": "P1",
+      "relatedWords": [
+        "眼睛",
+        "眼镜",
+        "眼泪"
+      ]
+    },
+    {
+      "char": "耳",
+      "tier": "P1",
+      "relatedWords": [
+        "耳朵",
+        "耳机",
+        "木耳"
+      ]
+    },
+    {
+      "char": "头",
+      "tier": "P1",
+      "relatedWords": [
+        "头发",
+        "石头",
+        "木头",
+        "里头"
+      ]
+    },
+    {
+      "char": "心",
+      "tier": "P1",
+      "relatedWords": [
+        "爱心",
+        "开心",
+        "小心",
+        "点心"
+      ]
+    },
+    {
+      "char": "宝",
+      "tier": "P1",
+      "relatedWords": [
+        "宝宝",
+        "宝贝",
+        "宝石",
+        "宝盒"
+      ]
+    },
+    {
+      "char": "孩",
+      "tier": "P1",
+      "relatedWords": [
+        "孩子",
+        "小孩",
+        "男孩",
+        "女孩"
+      ]
+    },
+    {
+      "char": "儿",
+      "tier": "P1",
+      "relatedWords": [
+        "儿子",
+        "儿童",
+        "儿歌",
+        "鸟儿"
+      ]
+    },
+    {
+      "char": "爸",
+      "tier": "P1",
+      "relatedWords": [
+        "爸爸",
+        "好爸爸"
+      ]
+    },
+    {
+      "char": "妈",
+      "tier": "P1",
+      "relatedWords": [
+        "妈妈",
+        "好妈妈"
+      ]
+    },
+    {
+      "char": "家",
+      "tier": "P1",
+      "relatedWords": [
+        "大家",
+        "回家",
+        "家人",
+        "全家福"
+      ]
+    },
+    {
+      "char": "友",
+      "tier": "P1",
+      "relatedWords": [
+        "朋友",
+        "好友",
+        "友爱"
+      ]
+    },
+    {
+      "char": "好",
+      "tier": "P1",
+      "relatedWords": [
+        "好人",
+        "你好",
+        "好事"
+      ]
+    },
+    {
+      "char": "大",
+      "tier": "P1",
+      "relatedWords": [
+        "大象",
+        "大树",
+        "大人",
+        "大球"
+      ]
+    },
+    {
+      "char": "小",
+      "tier": "P1",
+      "relatedWords": [
+        "小狗",
+        "小鸟",
+        "小孩",
+        "小球"
+      ]
+    },
+    {
+      "char": "长",
+      "tier": "P1",
+      "relatedWords": [
+        "长发",
+        "长短",
+        "长颈鹿"
+      ]
+    },
+    {
+      "char": "上",
+      "tier": "P1",
+      "relatedWords": [
+        "上面",
+        "上学",
+        "上车",
+        "上山"
+      ]
+    },
+    {
+      "char": "下",
+      "tier": "P1",
+      "relatedWords": [
+        "下雨",
+        "下楼",
+        "下车",
+        "下面"
+      ]
+    },
+    {
+      "char": "开",
+      "tier": "P1",
+      "relatedWords": [
+        "开门",
+        "开关",
+        "开花",
+        "开车"
+      ]
+    },
+    {
+      "char": "出",
+      "tier": "P1",
+      "relatedWords": [
+        "出门",
+        "出口",
+        "出来",
+        "日出"
+      ]
+    },
+    {
+      "char": "走",
+      "tier": "P1",
+      "relatedWords": [
+        "走路",
+        "走开",
+        "走廊"
+      ]
+    },
+    {
+      "char": "坐",
+      "tier": "P1",
+      "relatedWords": [
+        "坐下",
+        "坐车",
+        "坐船"
+      ]
+    },
+    {
+      "char": "跑",
+      "tier": "P1",
+      "relatedWords": [
+        "跑步",
+        "赛跑",
+        "奔跑"
+      ]
+    },
+    {
+      "char": "跳",
+      "tier": "P1",
+      "relatedWords": [
+        "跳高",
+        "跳绳",
+        "跳舞"
+      ]
+    },
+    {
+      "char": "爬",
+      "tier": "P1",
+      "relatedWords": [
+        "爬山",
+        "爬树",
+        "爬行"
+      ]
+    },
+    {
+      "char": "滑",
+      "tier": "P1",
+      "relatedWords": [
+        "滑梯",
+        "滑板",
+        "滑冰"
+      ]
+    },
+    {
+      "char": "吃",
+      "tier": "P1",
+      "relatedWords": [
+        "吃饭",
+        "吃水果",
+        "小吃"
+      ]
+    },
+    {
+      "char": "看",
+      "tier": "P1",
+      "relatedWords": [
+        "看书",
+        "看见",
+        "看病"
+      ]
+    },
+    {
+      "char": "笑",
+      "tier": "P1",
+      "relatedWords": [
+        "微笑",
+        "笑话",
+        "笑脸"
+      ]
+    },
+    {
+      "char": "红",
+      "tier": "P1",
+      "relatedWords": [
+        "红色",
+        "红花",
+        "红绿灯",
+        "西红柿"
+      ]
+    },
+    {
+      "char": "黄",
+      "tier": "P1",
+      "relatedWords": [
+        "黄色",
+        "黄瓜",
+        "蛋黄",
+        "黄花"
+      ]
+    },
+    {
+      "char": "蓝",
+      "tier": "P1",
+      "relatedWords": [
+        "蓝天",
+        "蓝色",
+        "蓝莓"
+      ]
+    },
+    {
+      "char": "绿",
+      "tier": "P1",
+      "relatedWords": [
+        "绿叶",
+        "绿灯",
+        "绿豆",
+        "绿色"
+      ]
+    },
+    {
+      "char": "白",
+      "tier": "P1",
+      "relatedWords": [
+        "白云",
+        "白色",
+        "小白兔",
+        "白菜"
+      ]
+    },
+    {
+      "char": "黑",
+      "tier": "P1",
+      "relatedWords": [
+        "黑色",
+        "黑板",
+        "黑夜",
+        "黑豆"
+      ]
+    },
+    {
+      "char": "一",
+      "tier": "P1",
+      "relatedWords": [
+        "一个",
+        "第一"
+      ]
+    },
+    {
+      "char": "二",
+      "tier": "P1",
+      "relatedWords": [
+        "二个",
+        "二楼"
+      ]
+    },
+    {
+      "char": "三",
+      "tier": "P1",
+      "relatedWords": [
+        "三个",
+        "三楼"
+      ]
+    },
+    {
+      "char": "四",
+      "tier": "P1",
+      "relatedWords": [
+        "四个",
+        "四楼"
+      ]
+    },
+    {
+      "char": "五",
+      "tier": "P1",
+      "relatedWords": [
+        "五个",
+        "五楼"
+      ]
+    },
+    {
+      "char": "六",
+      "tier": "P1",
+      "relatedWords": [
+        "六个",
+        "六楼"
+      ]
+    },
+    {
+      "char": "七",
+      "tier": "P1",
+      "relatedWords": [
+        "七个",
+        "七楼"
+      ]
+    },
+    {
+      "char": "八",
+      "tier": "P1",
+      "relatedWords": [
+        "八个",
+        "八楼"
+      ]
+    },
+    {
+      "char": "九",
+      "tier": "P1",
+      "relatedWords": [
+        "九个",
+        "九楼"
+      ]
+    },
+    {
+      "char": "十",
+      "tier": "P1",
+      "relatedWords": [
+        "十个",
+        "十楼"
+      ]
+    },
+    {
+      "char": "学",
+      "tier": "P1",
+      "relatedWords": [
+        "上学",
+        "学校",
+        "同学",
+        "学习"
+      ]
+    },
+    {
+      "char": "字",
+      "tier": "P1",
+      "relatedWords": [
+        "汉字",
+        "名字",
+        "写字"
+      ]
+    }
+  ]
+}

@@ -4,6 +4,8 @@ import SwiftData
 struct CharacterLibraryView: View {
     @Environment(\.modelContext) private var modelContext
     @Binding var path: NavigationPath
+    @State private var selected: String?
+    @State private var showNeedPickAlert = false
 
     var body: some View {
         let mastered = CharacterProgressStore.masteredCharacters(in: modelContext)
@@ -15,18 +17,31 @@ struct CharacterLibraryView: View {
         ) {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 80), spacing: 12)], spacing: 12) {
                 ForEach(mastered, id: \.character) { item in
+                    let isSelected = selected == item.character
                     Button {
-                        FeedbackSound.shared.playTap()
-                        path.append(SnapZiRoute.characterHub(item.character))
+                        selected = item.character
+                        SpeechService.shared.speak(item.character, screen: .library)
                     } label: {
                         Text(item.character)
                             .font(.system(size: 44, weight: .bold))
+                            .foregroundStyle(isSelected ? Color.white : Color.black)
                             .frame(width: 80, height: 80)
-                            .background(.white.opacity(0.7), in: RoundedRectangle(cornerRadius: 12))
+                            .background(
+                                isSelected ? AppTheme.orange : Color.white.opacity(0.7),
+                                in: RoundedRectangle(cornerRadius: 12)
+                            )
                     }
                     .buttonStyle(.plain)
                 }
             }
+        }
+        .alert("请先选一个汉字", isPresented: $showNeedPickAlert) {
+            Button("好", role: .cancel) {
+                FeedbackSound.shared.playTap()
+            }
+        }
+        .onDisappear {
+            SpeechService.shared.stop(screen: .library)
         }
     }
 
@@ -54,6 +69,13 @@ struct CharacterLibraryView: View {
                     Text(caption)
                         .font(.title2)
                     ReviewLaunchButton(path: $path, systemName: "arrow.triangle.2.circlepath")
+                    SnapZiWideButton(title: "再玩一遍", systemName: "play.fill") {
+                        guard let selected else {
+                            showNeedPickAlert = true
+                            return
+                        }
+                        path.append(SnapZiRoute.characterHub(selected))
+                    }
                     Button(toggleTitle) {
                         FeedbackSound.shared.playTap()
                         path.append(toggleRoute)

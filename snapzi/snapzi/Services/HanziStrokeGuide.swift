@@ -1,7 +1,7 @@
 import CoreGraphics
 import SwiftUI
 
-/// 关键字笔顺轮廓（P0 共 39 字）。数据来自 hanzi-writer-data（Make Me A Hanzi，Arphic Public License）。
+/// 关键字笔顺轮廓（P0 39 字 + P1 99 字）。数据来自 hanzi-writer-data（Make Me A Hanzi，Arphic Public License）。
 /// 坐标系 1024，绘制时用 `translate(0, 900) scale(1, -1)` 翻到屏幕上。
 struct HanziStrokeGuide {
     struct Stroke {
@@ -72,7 +72,7 @@ struct HanziStrokeGuide {
 
     private static func loadCatalog() -> [String: [Stroke]] {
         var merged: [String: RawCharacter] = [:]
-        for name in ["hanzi-strokes", "hanzi-strokes-p0"] {
+        for name in ["hanzi-strokes", "hanzi-strokes-p0", "hanzi-strokes-p1"] {
             guard
                 let url = Bundle.main.url(forResource: name, withExtension: "json"),
                 let data = try? Data(contentsOf: url),
