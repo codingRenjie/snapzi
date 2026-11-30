@@ -10,8 +10,9 @@ struct Segment1PracticeFlow: View {
     @State private var phase: Phase = .waiting
     @State private var matched = Set<Int>()
     @State private var listenGeneration = 0
+    @State private var glyphChoices: [String] = []
 
-    enum Phase { case waiting, recording, correct, wrong }
+    enum Phase { case waiting, recording, correct, released }
 
     init(path: Binding<NavigationPath>, character: String, photos: [CapturedWordPhoto]) {
         _path = path
@@ -25,10 +26,10 @@ struct Segment1PracticeFlow: View {
     private let photoSide: CGFloat = 286
 
     var body: some View {
-        let item = session.current
+        let step = session.current
         ZStack {
             AppTheme.sky.ignoresSafeArea()
-            if let item {
+            if let step {
                 VStack(spacing: 0) {
                     HStack {
                         if phase == .waiting || phase == .recording {
@@ -39,9 +40,9 @@ struct Segment1PracticeFlow: View {
                             }
                         }
                         Spacer()
-                        if phase == .correct || phase == .wrong {
+                        if phase == .correct || phase == .released {
                             SnapZiCircleButton(systemName: "arrow.right", size: 72, accessibilityTitle: "下一题", playsTap: false) {
-                                goNext(afterSuccess: phase == .correct)
+                                goNext()
                             }
                         }
                     }
@@ -49,28 +50,12 @@ struct Segment1PracticeFlow: View {
 
                     Spacer(minLength: 0)
 
-                    HStack(alignment: .top, spacing: 28) {
-                        VStack(spacing: 16) {
-                            if let ui = PhotoStorage.load(relativePath: item.path) {
-                                Image(uiImage: ui)
-                                    .resizable()
-                                    .scaledToFill()
-                                    .frame(width: photoSide, height: photoSide)
-                                    .clipShape(RoundedRectangle(cornerRadius: 21))
-                            }
-                            speakButton(word: item.word)
-                        }
-
-                        WordCharBoxes(word: item.word, matched: matched, success: phase == .correct)
-                            .padding(.top, (photoSide - 80) / 2)
-
-                        Spacer(minLength: 0)
-
-                        statusIcon
-                            .padding(.top, (photoSide - recordButtonSize) / 2)
+                    switch step {
+                    case let .read(word, path, _):
+                        readPage(word: word, path: path)
+                    case let .tap(path, _):
+                        tapPage(path: path)
                     }
-                    .padding(.leading, 40)
-                    .padding(.trailing, 36)
 
                     Spacer(minLength: 0)
                 }
@@ -81,6 +66,78 @@ struct Segment1PracticeFlow: View {
         .onDisappear {
             invalidateListening()
             SpeechRecognitionService.shared.stopListening()
+        }
+    }
+
+    private func readPage(word: String, path: String) -> some View {
+        HStack(alignment: .top, spacing: 28) {
+            VStack(spacing: 16) {
+                photo(path)
+                speakButton(word: word)
+            }
+
+            WordCharBoxes(word: word, matched: matched, success: phase == .correct)
+                .padding(.top, (photoSide - 80) / 2)
+
+            Spacer(minLength: 0)
+
+            statusIcon
+                .padding(.top, (photoSide - recordButtonSize) / 2)
+        }
+        .padding(.leading, 40)
+        .padding(.trailing, 36)
+    }
+
+    private func tapPage(path: String) -> some View {
+        HStack(alignment: .center, spacing: 36) {
+            photo(path)
+            HStack(spacing: 22) {
+                ForEach(glyphChoices, id: \.self) { text in
+                    Button {
+                        chooseGlyph(text)
+                    } label: {
+                        Text(text)
+                            .font(.system(size: 72, weight: .bold))
+                            .foregroundStyle(glyphHighlighted(text) ? .white : .black)
+                            .frame(width: 150, height: 150)
+                            .background(
+                                glyphHighlighted(text) ? Color.green : Color.white,
+                                in: RoundedRectangle(cornerRadius: 28, style: .continuous)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(phase != .waiting)
+                }
+            }
+        }
+        .padding(.horizontal, 40)
+    }
+
+    private func photo(_ path: String) -> some View {
+        Group {
+            if let ui = PhotoStorage.load(relativePath: path) {
+                Image(uiImage: ui)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: photoSide, height: photoSide)
+                    .clipShape(RoundedRectangle(cornerRadius: 21))
+            }
+        }
+    }
+
+    private func glyphHighlighted(_ text: String) -> Bool {
+        phase != .waiting && text == character
+    }
+
+    private func chooseGlyph(_ text: String) {
+        guard phase == .waiting else { return }
+        SpeechService.shared.stop()
+        if text == character {
+            phase = .correct
+            FeedbackSound.shared.playCorrect()
+        } else {
+            phase = .released
+            SpeechService.shared.speak(character, screen: .segment1)
         }
     }
 
@@ -105,7 +162,7 @@ struct Segment1PracticeFlow: View {
         switch phase {
         case .waiting:
             BreathingMicButton(size: recordButtonSize) {
-                guard let word = session.current?.word else { return }
+                guard case let .read(word, _, _) = session.current else { return }
                 startRecording(word: word)
             }
         case .recording:
@@ -113,9 +170,8 @@ struct Segment1PracticeFlow: View {
         case .correct:
             SnapZiCircleButton(systemName: "checkmark", size: recordButtonSize, color: .green) {}
                 .disabled(true)
-        case .wrong:
-            SnapZiCircleButton(systemName: "xmark", size: recordButtonSize, color: .red) {}
-                .disabled(true)
+        case .released:
+            Color.clear.frame(width: recordButtonSize, height: recordButtonSize)
         }
     }
 
@@ -124,9 +180,18 @@ struct Segment1PracticeFlow: View {
         SpeechRecognitionService.shared.stopListening()
         phase = .waiting
         matched = []
-        guard session.current != nil else { return }
-        SpeechService.shared.speak("这张图是什么？", screen: .segment1)
-        Task { _ = await SpeechRecognitionService.shared.requestAuthorization() }
+        glyphChoices = []
+        switch session.current {
+        case let .read(_, _, isReturn):
+            let prompt = isReturn ? "我们再看一次这张" : "这张图是什么？"
+            SpeechService.shared.speak(prompt, screen: .segment1)
+            Task { _ = await SpeechRecognitionService.shared.requestAuthorization() }
+        case let .tap(_, word):
+            glyphChoices = Self.glyphChoices(character: character, word: word)
+            SpeechService.shared.speak("点一点\(character)", screen: .segment1)
+        case nil:
+            return
+        }
     }
 
     private func startRecording(word: String) {
@@ -144,7 +209,7 @@ struct Segment1PracticeFlow: View {
                 return
             }
             await listen(word: word, generation: generation)
-            try? await Task.sleep(for: .seconds(15))
+            try? await Task.sleep(for: .seconds(8))
             guard generation == listenGeneration, phase == .recording else { return }
             finishQuestion(success: false)
         }
@@ -161,9 +226,13 @@ struct Segment1PracticeFlow: View {
             Task { @MainActor in
                 guard generation == listenGeneration, phase == .recording else { return }
                 applyMatch(final, word: word)
-                if matched.count == word.count { return }
-                try? await Task.sleep(for: .milliseconds(300))
-                await listen(word: word, generation: generation)
+                guard phase == .recording else { return }
+                if final.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    try? await Task.sleep(for: .milliseconds(300))
+                    await listen(word: word, generation: generation)
+                    return
+                }
+                finishQuestion(success: false)
             }
         }
     }
@@ -173,7 +242,8 @@ struct Segment1PracticeFlow: View {
         let next = SpeechRecognitionService.matchedCharacterIndices(in: word, recognition: recognition)
         let gained = next.subtracting(matched)
         matched = next
-        if matched.count == word.count {
+        if PronunciationMatch.accepts(character: character, recognition: recognition) {
+            revealTarget(in: word)
             finishQuestion(success: true)
             return
         }
@@ -182,14 +252,29 @@ struct Segment1PracticeFlow: View {
         }
     }
 
+    private func revealTarget(in word: String) {
+        for (index, char) in word.enumerated() where String(char) == character {
+            matched.insert(index)
+        }
+    }
+
     private func finishQuestion(success: Bool) {
         guard phase == .recording else { return }
-        phase = success ? .correct : .wrong
         invalidateListening()
+        SpeechRecognitionService.shared.stopListening()
         if success {
+            phase = .correct
             FeedbackSound.shared.playCorrectAfterRecording()
-        } else {
-            FeedbackSound.shared.playWrongAfterRecording()
+            return
+        }
+        phase = .released
+        if case let .read(word, _, _) = session.current {
+            revealTarget(in: word)
+            Task {
+                await SpeechRecognitionService.shared.drainRecordingForFeedback()
+                guard phase == .released else { return }
+                SpeechService.shared.speak(word, screen: .segment1)
+            }
         }
     }
 
@@ -199,25 +284,26 @@ struct Segment1PracticeFlow: View {
         return listenGeneration
     }
 
-    private func goNext(afterSuccess: Bool) {
-        let opensCelebration = afterSuccess && session.isLast
-        if !opensCelebration {
-            FeedbackSound.shared.playTap()
-        }
-        guard afterSuccess else {
-            beginQuestion()
-            return
-        }
-        if session.isLast {
+    private func goNext() {
+        SpeechService.shared.stop()
+        session.resolve(passed: phase == .correct)
+        guard session.current != nil else {
             let record = CharacterProgressStore.record(for: character, in: modelContext)
             record.segment1Complete = true
             record.mastery = .recognizing
             try? modelContext.save()
             path.append(SnapZiRoute.segmentCelebration(character, 1))
-        } else {
-            session.advance()
-            beginQuestion()
+            return
         }
+        FeedbackSound.shared.playTap()
+        beginQuestion()
+    }
+
+    private static func glyphChoices(character: String, word: String) -> [String] {
+        var banned = Set(word.map { String($0) })
+        banned.insert(character)
+        let others = KeywordCatalog.shared.distractors(excluding: banned, count: 2)
+        return ([character] + others).shuffled()
     }
 }
 
@@ -306,7 +392,10 @@ struct Segment1PracticeFlowLoader: View {
     let character: String
 
     var body: some View {
-        let photos = CharacterProgressStore.photos(for: character, in: modelContext)
+        let photos = PracticeReplay.roundPhotos(
+            for: character,
+            in: CharacterProgressStore.photos(for: character, in: modelContext)
+        )
         Segment1PracticeFlow(path: $path, character: character, photos: photos)
     }
 }

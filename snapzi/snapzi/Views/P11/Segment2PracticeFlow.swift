@@ -7,7 +7,10 @@ struct Segment2PracticeFlowLoader: View {
     let character: String
 
     var body: some View {
-        let photos = CharacterProgressStore.photos(for: character, in: modelContext)
+        let photos = PracticeReplay.roundPhotos(
+            for: character,
+            in: CharacterProgressStore.photos(for: character, in: modelContext)
+        )
         Segment2PracticeFlow(path: $path, character: character, photos: photos)
     }
 }
@@ -22,7 +25,7 @@ struct Segment2PracticeFlow: View {
     /// 答错后点「下一题」重练同一题时递增，用于重建题目视图。
     @State private var questionAttempt = 0
 
-    enum Feedback { case correct, wrong }
+    enum Feedback { case correct, wrong, released }
 
     init(path: Binding<NavigationPath>, character: String, photos: [CapturedWordPhoto]) {
         _path = path
@@ -88,10 +91,15 @@ struct Segment2PracticeFlow: View {
         switch question {
         case let .listenPickPhoto(word, _):
             SpeechService.shared.speak("哪一张图是\(word)？", screen: .segment2)
+        case .tapGlyph:
+            SpeechService.shared.speak("点一点\(character)", screen: .segment2)
+        case .rememberGlyph:
+            break
         case .threePhotosPickChar:
             SpeechService.shared.speak("这三张图同时包含了哪一个字？", screen: .segment2)
         case .readCharacter:
-            SpeechService.shared.speak("这个字读什么？", screen: .segment2)
+            let line = session.readIsReturn ? "我们再读一次这个字" : "这个字读什么？"
+            SpeechService.shared.speak(line, screen: .segment2)
         }
     }
 
@@ -114,6 +122,16 @@ struct Segment2PracticeFlow: View {
                 }
             }
             .id("listen-\(session.index)-\(questionAttempt)")
+        case let .tapGlyph(path, word):
+            GlyphTapView(character: character, path: path, word: word) { success in
+                feedback = success ? .correct : .released
+            }
+            .id("tap-\(session.index)-\(questionAttempt)")
+        case let .rememberGlyph(path, word):
+            RememberGlyphView(character: character, path: path, word: word) { success in
+                feedback = success ? .correct : .wrong
+            }
+            .id("remember-\(session.index)-\(questionAttempt)")
         case let .threePhotosPickChar(paths, words):
             ThreePickCharView(
                 character: character,
@@ -131,15 +149,18 @@ struct Segment2PracticeFlow: View {
             .id("three-\(session.index)-\(questionAttempt)")
         case .readCharacter:
             ReadCharacterView(character: character, feedback: feedback) { success in
-                feedback = success ? .correct : .wrong
+                feedback = success ? .correct : .released
             }
             .id("read-\(session.index)-\(questionAttempt)")
         }
     }
 
     private func allPhotoPaths() -> [(String, String)] {
-        CharacterProgressStore.photos(for: character, in: modelContext)
-            .map { ($0.relativePath, $0.wordPhrase) }
+        PracticeReplay.roundPhotos(
+            for: character,
+            in: CharacterProgressStore.photos(for: character, in: modelContext)
+        )
+        .map { ($0.relativePath, $0.wordPhrase) }
     }
 
     private func distractorPhotoPaths() -> [(String, String)] {
@@ -150,23 +171,26 @@ struct Segment2PracticeFlow: View {
 
     private func advance() {
         guard let feedback else { return }
-        let opensCelebration = feedback == .correct && session.isLast
-        if !opensCelebration {
-            FeedbackSound.shared.playTap()
+        let answer: Segment2Session.Answer
+        switch feedback {
+        case .correct: answer = .correct
+        case .released: answer = .released
+        case .wrong: answer = .wrong
         }
-        guard feedback == .correct else {
-            self.feedback = nil
-            questionAttempt += 1
-            return
-        }
+        let move = session.take(answer)
         self.feedback = nil
-        if session.isLast {
+        switch move {
+        case .retry:
+            questionAttempt += 1
+            FeedbackSound.shared.playTap()
+        case .next:
+            questionAttempt += 1
+            FeedbackSound.shared.playTap()
+        case .done:
             let record = CharacterProgressStore.record(for: character, in: modelContext)
             record.segment2Complete = true
             try? modelContext.save()
             path.append(SnapZiRoute.segmentCelebration(character, 2))
-        } else {
-            session.advance()
         }
     }
 }
@@ -299,6 +323,327 @@ private struct ListenPickPhotoView: View {
             }
         }
         return result.shuffled()
+    }
+}
+
+private struct GlyphTapView: View {
+    let character: String
+    let path: String
+    let word: String
+    var onAnswer: (Bool) -> Void
+
+    @State private var choices: [String]
+    @State private var picked: String?
+    @State private var revealCorrect = false
+
+    init(character: String, path: String, word: String, onAnswer: @escaping (Bool) -> Void) {
+        self.character = character
+        self.path = path
+        self.word = word
+        self.onAnswer = onAnswer
+        _choices = State(initialValue: GlyphChoices.make(character: character, word: word, count: 1))
+    }
+
+    var body: some View {
+        HStack(spacing: 36) {
+            PracticePhoto(path: path, side: 280)
+            GlyphChoiceRow(
+                choices: choices,
+                character: character,
+                picked: picked,
+                revealCorrect: revealCorrect
+            ) { text in
+                guard picked == nil else { return }
+                picked = text
+                SpeechService.shared.stop()
+                if text == character {
+                    revealCorrect = true
+                    FeedbackSound.shared.playCorrect()
+                    onAnswer(true)
+                } else {
+                    FeedbackSound.shared.playWrong()
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(900))
+                        guard picked == text, !revealCorrect else { return }
+                        revealCorrect = true
+                        SpeechService.shared.speak(character, screen: .segment2)
+                        onAnswer(false)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 40)
+    }
+}
+
+private struct RememberGlyphView: View {
+    let character: String
+    let path: String
+    let word: String
+    var onAnswer: (Bool) -> Void
+
+    private enum Stage { case memorize, drag, answered }
+
+    @State private var stage: Stage = .memorize
+    @State private var emphasized = false
+    @State private var blink = false
+    @State private var tiles: [String]
+    @State private var offsets: [String: CGSize] = [:]
+    @State private var blankFrames: [CGRect] = []
+    @State private var placed: String?
+    @State private var wrongMark = false
+    @State private var revealCorrect = false
+    @State private var corrected = false
+
+    init(character: String, path: String, word: String, onAnswer: @escaping (Bool) -> Void) {
+        self.character = character
+        self.path = path
+        self.word = word
+        self.onAnswer = onAnswer
+        _tiles = State(initialValue: GlyphChoices.make(character: character, word: word, count: 2))
+    }
+
+    var body: some View {
+        VStack(spacing: 108) {
+            HStack(alignment: .center, spacing: 40) {
+                PracticePhoto(path: path, side: 200)
+                wordRow
+            }
+            Group {
+                if stage != .memorize {
+                    tileRow
+                } else {
+                    Color.clear.frame(height: 132)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .coordinateSpace(name: "remember")
+        .onPreferenceChange(RememberBlankKey.self) { blankFrames = $0 }
+        .onAppear {
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.62)) {
+                emphasized = true
+            }
+        }
+        .task {
+            try? await Task.sleep(for: .milliseconds(400))
+            guard stage == .memorize else { return }
+            SpeechService.shared.speak("记住这个字", screen: .segment2)
+        }
+        .task {
+            let started = Date()
+            while !Task.isCancelled, stage == .memorize {
+                withAnimation(.easeInOut(duration: 0.22)) { blink.toggle() }
+                try? await Task.sleep(for: .milliseconds(280))
+                if Date().timeIntervalSince(started) >= 2 { break }
+            }
+            openDrag()
+        }
+    }
+
+    private var wordRow: some View {
+        HStack(spacing: 8) {
+            ForEach(Array(word.enumerated()), id: \.offset) { _, scalar in
+                let text = String(scalar)
+                wordCell(text)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func wordCell(_ text: String) -> some View {
+        let isTarget = text == character
+        let showingBlank = isTarget && stage != .memorize
+        ZStack {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(cellFill(showingBlank: showingBlank))
+            if showingBlank {
+                if let placed {
+                    Text(placed)
+                        .font(.system(size: 52, weight: .bold))
+                        .foregroundStyle(corrected ? Color.white : Color.black)
+                    if wrongMark {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 42, weight: .bold))
+                            .foregroundStyle(Color.red)
+                    } else if revealCorrect {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 42, weight: .bold))
+                            .foregroundStyle(Color.green)
+                    }
+                } else {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(AppTheme.orange, style: StrokeStyle(lineWidth: 3, dash: [6, 5]))
+                        .padding(10)
+                }
+            } else {
+                Text(text)
+                    .font(.system(size: 56, weight: .bold))
+                    .foregroundStyle(isTarget && stage == .memorize ? Color.red : Color.black)
+                    .opacity(isTarget && stage == .memorize && blink ? 0.2 : 1)
+            }
+        }
+        .frame(width: 100, height: 100)
+        .scaleEffect(isTarget && stage == .memorize && emphasized ? 1.5 : 1)
+        .zIndex(isTarget && stage == .memorize ? 3 : 0)
+        .animation(.spring(response: 0.35, dampingFraction: 0.62), value: emphasized)
+        .background {
+            if showingBlank {
+                GeometryReader { proxy in
+                    Color.clear.preference(
+                        key: RememberBlankKey.self,
+                        value: [proxy.frame(in: .named("remember"))]
+                    )
+                }
+            }
+        }
+    }
+
+    private var tileRow: some View {
+        HStack(spacing: 36) {
+            ForEach(Array(tiles.enumerated()), id: \.offset) { index, text in
+                let tileID = "\(index)-\(text)"
+                Text(text)
+                    .font(.system(size: 68, weight: .bold))
+                    .foregroundStyle(.black)
+                    .frame(width: 132, height: 132)
+                    .background(.white, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                    .shadow(color: .black.opacity(0.12), radius: 6, y: 4)
+                    .opacity(placed == nil ? 1 : 0)
+                    .offset(offsets[tileID] ?? .zero)
+                    .gesture(drag(tileID: tileID, text: text))
+                    .zIndex(2)
+            }
+        }
+    }
+
+    private func drag(tileID: String, text: String) -> some Gesture {
+        DragGesture(coordinateSpace: .named("remember"))
+            .onChanged { value in
+                guard stage == .drag else { return }
+                offsets[tileID] = value.translation
+            }
+            .onEnded { value in
+                guard stage == .drag else { return }
+                if blankFrames.contains(where: { $0.contains(value.location) }) {
+                    drop(text)
+                } else {
+                    withAnimation(.spring(duration: 0.28)) {
+                        offsets[tileID] = .zero
+                    }
+                }
+            }
+    }
+
+    private func openDrag() {
+        guard stage == .memorize else { return }
+        stage = .drag
+        SpeechService.shared.speak("把正确的字拖到原来的位置", screen: .segment2)
+    }
+
+    private func cellFill(showingBlank: Bool) -> Color {
+        if showingBlank && corrected { return .green }
+        if showingBlank && placed == nil { return Color.white.opacity(0.45) }
+        return .white
+    }
+
+    private func drop(_ text: String) {
+        guard stage == .drag else { return }
+        placed = text
+        stage = .answered
+        if text == character {
+            revealCorrect = true
+            FeedbackSound.shared.playCorrect()
+            onAnswer(true)
+            Task {
+                try? await Task.sleep(for: .milliseconds(350))
+                SpeechService.shared.speak(word, screen: .segment2)
+            }
+        } else {
+            wrongMark = true
+            FeedbackSound.shared.playWrong()
+            Task {
+                try? await Task.sleep(for: .milliseconds(900))
+                guard wrongMark, !corrected else { return }
+                wrongMark = false
+                placed = character
+                corrected = true
+                SpeechService.shared.speak(word, screen: .segment2)
+                onAnswer(false)
+            }
+        }
+    }
+}
+
+private struct RememberBlankKey: PreferenceKey {
+    static var defaultValue: [CGRect] = []
+
+    static func reduce(value: inout [CGRect], nextValue: () -> [CGRect]) {
+        value.append(contentsOf: nextValue())
+    }
+}
+
+private enum GlyphChoices {
+    static func make(character: String, word: String, count: Int) -> [String] {
+        var banned = Set(word.map { String($0) })
+        banned.insert(character)
+        let others = KeywordCatalog.shared.distractors(excluding: banned, count: count)
+        return ([character] + others).shuffled()
+    }
+}
+
+private struct PracticePhoto: View {
+    let path: String
+    let side: CGFloat
+
+    var body: some View {
+        Group {
+            if let ui = PhotoStorage.load(relativePath: path) {
+                Image(uiImage: ui)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: side, height: side)
+                    .clipShape(RoundedRectangle(cornerRadius: 21))
+            }
+        }
+    }
+}
+
+private struct GlyphChoiceRow: View {
+    let choices: [String]
+    let character: String
+    let picked: String?
+    let revealCorrect: Bool
+    var onPick: (String) -> Void
+
+    var body: some View {
+        HStack(spacing: 22) {
+            ForEach(choices, id: \.self) { text in
+                let showCorrect = revealCorrect && text == character
+                let showWrong = picked == text && text != character
+                Button {
+                    onPick(text)
+                } label: {
+                    ZStack {
+                        Text(text)
+                            .font(.system(size: 72, weight: .bold))
+                            .foregroundStyle(showCorrect ? Color.white : Color.black)
+                        if showWrong {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 78, weight: .bold))
+                                .foregroundStyle(Color.red)
+                        }
+                    }
+                    .frame(width: 150, height: 150)
+                    .background(
+                        showCorrect ? Color.green : Color.white,
+                        in: RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    )
+                }
+                .buttonStyle(.plain)
+                .disabled(picked != nil)
+            }
+        }
     }
 }
 
@@ -534,6 +879,8 @@ private struct ReadCharacterView: View {
         if feedback == .correct {
             SnapZiCircleButton(systemName: "checkmark", size: recordButtonSize, color: .green) {}
                 .disabled(true)
+        } else if feedback == .released {
+            Color.clear.frame(width: recordButtonSize, height: recordButtonSize)
         } else if feedback == .wrong {
             SnapZiCircleButton(systemName: "xmark", size: recordButtonSize, color: .red) {}
                 .disabled(true)
@@ -569,7 +916,7 @@ private struct ReadCharacterView: View {
                 return
             }
             await listen(generation: generation)
-            try? await Task.sleep(for: .seconds(15))
+            try? await Task.sleep(for: .seconds(8))
             guard generation == listenGeneration, phase == .recording, feedback == nil else { return }
             finish(success: false)
         }
@@ -591,8 +938,12 @@ private struct ReadCharacterView: View {
                     finish(success: true)
                     return
                 }
-                try? await Task.sleep(for: .milliseconds(300))
-                await listen(generation: generation)
+                if final.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    try? await Task.sleep(for: .milliseconds(300))
+                    await listen(generation: generation)
+                    return
+                }
+                finish(success: false)
             }
         }
     }
@@ -600,12 +951,16 @@ private struct ReadCharacterView: View {
     private func finish(success: Bool) {
         guard phase == .recording, feedback == nil else { return }
         listenGeneration += 1
+        SpeechRecognitionService.shared.stopListening()
         let ok = success
         onAnswer(ok)
         if ok {
             FeedbackSound.shared.playCorrectAfterRecording()
         } else {
-            FeedbackSound.shared.playWrongAfterRecording()
+            Task {
+                await SpeechRecognitionService.shared.drainRecordingForFeedback()
+                SpeechService.shared.speak(character, screen: .segment2)
+            }
         }
     }
 }

@@ -248,6 +248,7 @@ struct CharacterHubView: View {
             return
         }
         PracticeReplay.beginPracticeSession(path: &path)
+        PracticeReplay.selectRound(character: character, photos: photos)
         let progress = record ?? CharacterProgressStore.record(for: character, in: modelContext)
         if progress.fullyMastered {
             PracticeReplay.begin(character: character)

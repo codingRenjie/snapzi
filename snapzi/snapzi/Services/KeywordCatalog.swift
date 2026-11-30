@@ -24,9 +24,14 @@ struct KeywordCatalog: Sendable {
     }
 
     func randomDistractors(excluding character: String, count: Int) -> [String] {
+        distractors(excluding: [character], count: count)
+    }
+
+    /// 干扰字避开目标字，也避开这个词里刚出现过的字。
+    func distractors(excluding banned: Set<String>, count: Int) -> [String] {
         keywords
             .map(\.char)
-            .filter { $0 != character }
+            .filter { !banned.contains($0) }
             .shuffled()
             .prefix(count)
             .map { $0 }
