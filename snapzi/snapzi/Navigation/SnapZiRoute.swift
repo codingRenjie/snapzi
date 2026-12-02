@@ -3,6 +3,8 @@ import Foundation
 enum SnapZiRoute: Hashable {
     case keywordPick
     case characterHub(String)
+    /// 拍过至少一张后，从字库页点这个字，先听介绍再看照片。
+    case characterIntro(String)
     case camera(String)
     case photoConfirm(String)
     case photoWordLink(String)

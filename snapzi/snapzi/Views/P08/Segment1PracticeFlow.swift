@@ -11,13 +11,22 @@ struct Segment1PracticeFlow: View {
     @State private var matched = Set<Int>()
     @State private var listenGeneration = 0
     @State private var glyphChoices: [String] = []
+    @State private var speakAttempts = 0
+    private let roundPaths: [String]
 
     enum Phase { case waiting, recording, correct, released }
 
     init(path: Binding<NavigationPath>, character: String, photos: [CapturedWordPhoto]) {
         _path = path
         self.character = character
-        _session = State(initialValue: PracticeRouter.segment1Session(character: character, photos: photos))
+        roundPaths = photos.map(\.relativePath)
+        let restored = PracticeMemory.segment1Restore(for: character)
+        _session = State(initialValue: Segment1Session(
+            character: character,
+            items: photos.map { ($0.wordPhrase, $0.relativePath) },
+            speakingLimited: restored == nil && PracticeReplay.limitSpeakingThisRound,
+            restored: restored
+        ))
     }
 
     /// 与页面 03 拍照按钮一致。
@@ -32,15 +41,16 @@ struct Segment1PracticeFlow: View {
             if let step {
                 VStack(spacing: 0) {
                     HStack {
-                        if phase == .waiting || phase == .recording {
+                        if showsBack {
                             SnapZiCircleButton(systemName: "arrow.left", size: 72, accessibilityTitle: "返回") {
+                                rememberPlace()
                                 PracticeReplay.cancel()
                                 SpeechService.shared.stop()
                                 path.removeLast()
                             }
                         }
                         Spacer()
-                        if phase == .correct || phase == .released {
+                        if showsNext {
                             SnapZiCircleButton(systemName: "arrow.right", size: 72, accessibilityTitle: "下一题", playsTap: false) {
                                 goNext()
                             }
@@ -52,6 +62,8 @@ struct Segment1PracticeFlow: View {
 
                     switch step {
                     case let .read(word, path, _):
+                        readPage(word: word, path: path)
+                    case let .listen(word, path):
                         readPage(word: word, path: path)
                     case let .tap(path, _):
                         tapPage(path: path)
@@ -76,7 +88,7 @@ struct Segment1PracticeFlow: View {
                 speakButton(word: word)
             }
 
-            WordCharBoxes(word: word, matched: matched, success: phase == .correct)
+            WordCharBoxes(word: word, matched: shownMatches(in: word), success: phase == .correct)
                 .padding(.top, (photoSide - 80) / 2)
 
             Spacer(minLength: 0)
@@ -157,8 +169,30 @@ struct Segment1PracticeFlow: View {
         .accessibilityLabel("读音")
     }
 
+    private var lookAndListen: Bool {
+        if case .listen = session.current { return true }
+        return false
+    }
+
+    private var showsBack: Bool {
+        lookAndListen || phase == .waiting || phase == .recording
+    }
+
+    private var showsNext: Bool {
+        lookAndListen || phase == .correct || phase == .released
+    }
+
     @ViewBuilder
     private var statusIcon: some View {
+        if lookAndListen {
+            Color.clear.frame(width: recordButtonSize, height: recordButtonSize)
+        } else {
+            micStatus
+        }
+    }
+
+    @ViewBuilder
+    private var micStatus: some View {
         switch phase {
         case .waiting:
             BreathingMicButton(size: recordButtonSize) {
@@ -175,23 +209,48 @@ struct Segment1PracticeFlow: View {
         }
     }
 
+    private func shownMatches(in word: String) -> Set<Int> {
+        guard lookAndListen else { return matched }
+        var set = matched
+        for (index, char) in word.enumerated() where String(char) == character {
+            set.insert(index)
+        }
+        return set
+    }
+
     private func beginQuestion() {
         invalidateListening()
         SpeechRecognitionService.shared.stopListening()
         phase = .waiting
         matched = []
         glyphChoices = []
+        speakAttempts = 0
+        guard session.current != nil else { return }
+        rememberPlace()
         switch session.current {
         case let .read(_, _, isReturn):
             let prompt = isReturn ? "我们再看一次这张" : "这张图是什么？"
             SpeechService.shared.speak(prompt, screen: .segment1)
             Task { _ = await SpeechRecognitionService.shared.requestAuthorization() }
+        case let .listen(word, _):
+            phase = .released
+            SpeechService.shared.speak(word, screen: .segment1)
         case let .tap(_, word):
             glyphChoices = Self.glyphChoices(character: character, word: word)
             SpeechService.shared.speak("点一点\(character)", screen: .segment1)
         case nil:
             return
         }
+    }
+
+    private func rememberPlace() {
+        PracticeMemory.saveSegment1(
+            character: character,
+            photoPaths: roundPaths,
+            steps: session.steps,
+            index: session.index,
+            pending: session.pendingSpeaking
+        )
     }
 
     private func startRecording(word: String) {
@@ -211,7 +270,7 @@ struct Segment1PracticeFlow: View {
             await listen(word: word, generation: generation)
             try? await Task.sleep(for: .seconds(8))
             guard generation == listenGeneration, phase == .recording else { return }
-            finishQuestion(success: false)
+            noteSpeakingMiss()
         }
     }
 
@@ -232,7 +291,7 @@ struct Segment1PracticeFlow: View {
                     await listen(word: word, generation: generation)
                     return
                 }
-                finishQuestion(success: false)
+                noteSpeakingMiss()
             }
         }
     }
@@ -258,6 +317,19 @@ struct Segment1PracticeFlow: View {
         }
     }
 
+    /// 一次开口没对上先回到麦克风。两次都没对上才播正确读音，不打红叉。
+    private func noteSpeakingMiss() {
+        guard phase == .recording else { return }
+        invalidateListening()
+        SpeechRecognitionService.shared.stopListening()
+        speakAttempts += 1
+        if speakAttempts >= 2 {
+            releaseSpeaking()
+        } else {
+            phase = .waiting
+        }
+    }
+
     private func finishQuestion(success: Bool) {
         guard phase == .recording else { return }
         invalidateListening()
@@ -267,6 +339,10 @@ struct Segment1PracticeFlow: View {
             FeedbackSound.shared.playCorrectAfterRecording()
             return
         }
+        releaseSpeaking()
+    }
+
+    private func releaseSpeaking() {
         phase = .released
         if case let .read(word, _, _) = session.current {
             revealTarget(in: word)
@@ -286,8 +362,19 @@ struct Segment1PracticeFlow: View {
 
     private func goNext() {
         SpeechService.shared.stop()
-        session.resolve(passed: phase == .correct)
+        let step = session.current
+        let passed = phase == .correct
+        let releasedPronunciation = session.resolve(passed: passed)
+        if case .read = step {
+            if passed {
+                PracticeMemory.setNeedsPractice(character, false)
+            } else if releasedPronunciation {
+                PracticeMemory.setNeedsPractice(character, true)
+                PracticeReplay.notePronunciationReleased()
+            }
+        }
         guard session.current != nil else {
+            PracticeMemory.clearBookmark(character)
             let record = CharacterProgressStore.record(for: character, in: modelContext)
             record.segment1Complete = true
             record.mastery = .recognizing

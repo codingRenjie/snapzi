@@ -1,88 +1,132 @@
 import Foundation
 import SwiftUI
 
-enum Segment2Kind: Hashable {
+enum Segment2Kind: Hashable, Codable {
     case listenPickPhoto(word: String, correctPath: String)
     case tapGlyph(path: String, word: String)
     case rememberGlyph(path: String, word: String)
     case threePhotosPickChar(paths: [String], words: [String])
     case readCharacter
+    /// 这一轮已经对不上读音，或下次只留一道开口题时，看字听读音，不再要求开口。
+    case hearCharacter
 }
 
-enum Segment1Step: Hashable {
+enum Segment1Step: Hashable, Codable {
     case read(word: String, path: String, isReturn: Bool)
     case tap(path: String, word: String)
+    /// 看照片、听正确读音，字亮出来，然后过。不再开口。
+    case listen(word: String, path: String)
 }
 
 struct Segment1Session {
-    private var upcoming: [Segment1Step]
-    private var missed: [Segment1Step] = []
-    private var streak = 0
-    private let canDefer: Bool
-    private var currentItem: Segment1Step?
+    private(set) var steps: [Segment1Step]
+    private(set) var index: Int
+    /// 发音还不稳时，唯一的开口题先留着，等一道非开口题答对后再放出来。
+    private(set) var pendingSpeaking: Segment1Step?
 
     let character: String
 
-    init(character: String, items: [(word: String, path: String)]) {
+    init(
+        character: String,
+        items: [(word: String, path: String)],
+        speakingLimited: Bool,
+        restored: (steps: [Segment1Step], index: Int, pending: Segment1Step?)? = nil
+    ) {
         self.character = character
-        canDefer = items.count > 1
-        let reads = items.map { Segment1Step.read(word: $0.word, path: $0.path, isReturn: false) }
-        if items.count <= 2, let last = items.last {
-            upcoming = reads + [.tap(path: last.path, word: last.word)]
-        } else if items.count >= 3 {
-            upcoming = Array(reads.prefix(2))
-            upcoming.append(.tap(path: items[1].path, word: items[1].word))
-            upcoming.append(contentsOf: reads.dropFirst(2))
-            let last = items[items.count - 1]
-            upcoming.append(.tap(path: last.path, word: last.word))
-        } else {
-            upcoming = reads
+        if let restored, !restored.steps.isEmpty {
+            steps = restored.steps
+            index = restored.steps.indices.contains(restored.index) ? restored.index : 0
+            pendingSpeaking = restored.pending
+            return
         }
-        pull(preferMissed: false)
+        steps = Self.plan(items: items)
+        pendingSpeaking = nil
+        index = 0
+        if speakingLimited {
+            pendingSpeaking = Self.holdOneRead(&steps)
+        }
     }
 
-    var current: Segment1Step? { currentItem }
+    var current: Segment1Step? {
+        steps.indices.contains(index) ? steps[index] : nil
+    }
 
     var isReturn: Bool {
-        if case let .read(_, _, isReturn) = currentItem { return isReturn }
+        if case let .read(_, _, isReturn) = current { return isReturn }
         return false
     }
 
-    /// 答对往后走。答错的跟读先搁下，连续答对两题后再回来一次。点选认字答错不重做。
-    mutating func resolve(passed: Bool) {
-        guard let item = currentItem else { return }
+    /// 开口题没对上：后面的开口题改成看和听，不再把这一题塞回来重读。
+    /// 返回 true 表示这一题是开口题并且没有读对。
+    @discardableResult
+    mutating func resolve(passed: Bool) -> Bool {
+        guard let item = current else { return false }
+        var releasedPronunciation = false
         switch item {
-        case let .read(word, path, isReturn):
-            if passed {
-                streak = isReturn ? 0 : streak + 1
-            } else {
-                if !isReturn, canDefer {
-                    missed.append(.read(word: word, path: path, isReturn: true))
-                }
-                streak = 0
+        case .read:
+            if !passed {
+                releasedPronunciation = true
+                softenUpcomingReads()
+                pendingSpeaking = nil
             }
-        case .tap:
-            streak = passed ? streak + 1 : 0
+        case .tap, .listen:
+            if passed, let pending = pendingSpeaking {
+                steps.insert(pending, at: index + 1)
+                pendingSpeaking = nil
+            }
         }
-        pull(preferMissed: streak >= 2)
+        index += 1
+        if !steps.indices.contains(index), let pending = pendingSpeaking {
+            steps.append(pending)
+            pendingSpeaking = nil
+        }
+        return releasedPronunciation
     }
 
-    private mutating func pull(preferMissed: Bool) {
-        if preferMissed, !missed.isEmpty {
-            currentItem = missed.removeFirst()
-            streak = 0
-            return
+    private static func plan(items: [(word: String, path: String)]) -> [Segment1Step] {
+        let reads = items.map { Segment1Step.read(word: $0.word, path: $0.path, isReturn: false) }
+        if items.count <= 2, let last = items.last {
+            return reads + [.tap(path: last.path, word: last.word)]
         }
-        if !upcoming.isEmpty {
-            currentItem = upcoming.removeFirst()
-            return
+        if items.count >= 3 {
+            var steps = Array(reads.prefix(2))
+            steps.append(.tap(path: items[1].path, word: items[1].word))
+            steps.append(contentsOf: reads.dropFirst(2))
+            let last = items[items.count - 1]
+            steps.append(.tap(path: last.path, word: last.word))
+            return steps
         }
-        if !missed.isEmpty {
-            currentItem = missed.removeFirst()
-            streak = 0
-            return
+        return reads
+    }
+
+    /// 只留一道开口题，其余跟读改成看和听。开口题先不放进队列。
+    private static func holdOneRead(_ steps: inout [Segment1Step]) -> Segment1Step? {
+        var held: Segment1Step?
+        var rest: [Segment1Step] = []
+        for step in steps {
+            guard case let .read(word, path, _) = step else {
+                rest.append(step)
+                continue
+            }
+            if held == nil {
+                held = .read(word: word, path: path, isReturn: false)
+            } else {
+                rest.append(.listen(word: word, path: path))
+            }
         }
-        currentItem = nil
+        if rest.isEmpty, let held {
+            steps = [held]
+            return nil
+        }
+        steps = rest
+        return held
+    }
+
+    private mutating func softenUpcomingReads() {
+        for cursor in (index + 1)..<steps.count {
+            guard case let .read(word, path, _) = steps[cursor] else { continue }
+            steps[cursor] = .listen(word: word, path: path)
+        }
     }
 }
 
@@ -102,25 +146,16 @@ struct Segment2Session {
         return questions[index]
     }
 
-    /// 点选题答错留在原题。读字答错先换题，连续答对两题后再回来一次。
+    /// 点选题答错留在原题。读字对不上就过去，这一轮不再塞回来重读。
     mutating func take(_ feedback: Answer) -> Move {
         guard let question = current else { return .done }
         switch question {
         case .readCharacter:
-            if feedback == .correct {
-                streak = readIsReturn ? 0 : streak + 1
-                readDeferred = false
-                readIsReturn = false
-                return stepForward()
-            }
-            streak = 0
-            if readIsReturn || questions.count < 2 {
-                readDeferred = false
-                readIsReturn = false
-                return stepForward()
-            }
-            readDeferred = true
+            readDeferred = false
             readIsReturn = false
+            streak = feedback == .correct ? streak + 1 : 0
+            return stepForward()
+        case .hearCharacter:
             return stepForward()
         case .tapGlyph, .rememberGlyph:
             streak = feedback == .correct ? streak + 1 : 0
@@ -136,28 +171,24 @@ struct Segment2Session {
     }
 
     private mutating func stepForward() -> Move {
-        if streak >= 2, readDeferred {
-            questions.insert(.readCharacter, at: index + 1)
-            readDeferred = false
-            readIsReturn = true
-            streak = 0
-        }
         if index + 1 < questions.count {
-            index += 1
-            return .next
-        }
-        if readDeferred {
-            questions.append(.readCharacter)
-            readDeferred = false
-            readIsReturn = true
-            streak = 0
             index += 1
             return .next
         }
         return .done
     }
 
-    static func build(character: String, photos: [CapturedWordPhoto]) -> Segment2Session {
+    static func build(
+        character: String,
+        photos: [CapturedWordPhoto],
+        hearInsteadOfRead: Bool = false,
+        restored: (questions: [Segment2Kind], index: Int)? = nil
+    ) -> Segment2Session {
+        if let restored, !restored.questions.isEmpty {
+            var session = Segment2Session(character: character, questions: restored.questions)
+            session.index = restored.questions.indices.contains(restored.index) ? restored.index : 0
+            return session
+        }
         let listenPhotos = Array(photos.shuffled().prefix(min(3, photos.count)))
         var listenQueue = listenPhotos.map {
             Segment2Kind.listenPickPhoto(word: $0.wordPhrase, correctPath: $0.relativePath)
@@ -195,7 +226,7 @@ struct Segment2Session {
                 words: slice.map(\.wordPhrase)
             ))
         }
-        questions.append(.readCharacter)
+        questions.append(hearInsteadOfRead ? .hearCharacter : .readCharacter)
         return Segment2Session(character: character, questions: questions)
     }
 }
@@ -204,7 +235,8 @@ enum PracticeRouter {
     static func segment1Session(character: String, photos: [CapturedWordPhoto]) -> Segment1Session {
         Segment1Session(
             character: character,
-            items: photos.map { ($0.wordPhrase, $0.relativePath) }
+            items: photos.map { ($0.wordPhrase, $0.relativePath) },
+            speakingLimited: false
         )
     }
 
@@ -233,6 +265,11 @@ enum PracticeReplay {
     private static var roundCharacter: String?
     private static var roundPaths: [String] = []
 
+    /// 这一轮开始时，这个字的读音还不稳定，整轮只留一道开口题。
+    private(set) static var limitSpeakingThisRound = false
+    /// 这一轮里已经有开口题两次都没对上，后面的开口题改成看和听。
+    private(set) static var pronunciationReleasedThisRound = false
+
     /// 每次从 Hub 开始练习递增，迫使 NavigationStack 重建练习页，避免重练时 `.task` / 语音状态残留。
     private(set) static var viewInstanceID = 0
     /// 段切换时递增；`SpeechService` 只播放与当前 epoch 一致的请求，丢弃上一段迟到的 TTS。
@@ -244,7 +281,30 @@ enum PracticeReplay {
         speechEpoch += 1
     }
 
+    static var roundPhotoPaths: [String] { roundPaths }
+
+    static func setLimitSpeaking(_ value: Bool) {
+        limitSpeakingThisRound = value
+    }
+
+    static func notePronunciationReleased() {
+        pronunciationReleasedThisRound = true
+    }
+
+    static func setStage(_ value: Int) {
+        stage = value
+    }
+
     static func selectRound(character: String, photos: [CapturedWordPhoto]) {
+        if let saved = PracticeMemory.bookmark(for: character)?.photoPaths {
+            let available = Set(photos.map(\.relativePath))
+            let kept = saved.filter { available.contains($0) }
+            if !kept.isEmpty {
+                roundCharacter = character
+                roundPaths = kept
+                return
+            }
+        }
         roundCharacter = character
         let chosen = photos.count > practicePhotoLimit
             ? Array(photos.shuffled().prefix(practicePhotoLimit))
@@ -272,6 +332,8 @@ enum PracticeReplay {
         }
         hubPathDepth = path.count
         viewInstanceID += 1
+        limitSpeakingThisRound = false
+        pronunciationReleasedThisRound = false
         bumpSpeechEpoch()
         SpeechService.shared.stop()
     }

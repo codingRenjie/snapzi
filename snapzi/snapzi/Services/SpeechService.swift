@@ -4,6 +4,7 @@ enum SpeechScreen {
     case keyword
     case library
     case hub
+    case intro
     case segment1
     case segment2
     case segment3

@@ -24,18 +24,29 @@ struct Segment2PracticeFlow: View {
     @State private var feedback: Feedback?
     /// 答错后点「下一题」重练同一题时递增，用于重建题目视图。
     @State private var questionAttempt = 0
+    private let roundPaths: [String]
 
     enum Feedback { case correct, wrong, released }
 
     init(path: Binding<NavigationPath>, character: String, photos: [CapturedWordPhoto]) {
         _path = path
         self.character = character
-        _session = State(initialValue: Segment2Session.build(character: character, photos: photos))
+        roundPaths = photos.map(\.relativePath)
+        let restored = PracticeMemory.segment2Restore(for: character)
+        let hear = restored == nil
+            && (PracticeReplay.limitSpeakingThisRound || PracticeReplay.pronunciationReleasedThisRound)
+        _session = State(initialValue: Segment2Session.build(
+            character: character,
+            photos: photos,
+            hearInsteadOfRead: hear,
+            restored: restored
+        ))
     }
 
-    /// 判定后只留右上角下一题。
+    /// 判定后只留右上角下一题。看字听读音没有闯关，返回一直留着。
     private var hidesBackAfterAnswer: Bool {
-        session.current != nil
+        if case .hearCharacter = session.current { return false }
+        return session.current != nil
     }
 
     var body: some View {
@@ -43,6 +54,7 @@ struct Segment2PracticeFlow: View {
             HStack {
                 if !hidesBackAfterAnswer || feedback == nil {
                     SnapZiCircleButton(systemName: "arrow.left", size: 72, accessibilityTitle: "返回") {
+                        rememberPlace()
                         PracticeReplay.cancel()
                         SpeechService.shared.stop()
                         path.removeLast()
@@ -71,6 +83,15 @@ struct Segment2PracticeFlow: View {
         .background(AppTheme.sky.ignoresSafeArea())
         .navigationBarHidden(true)
         .task(id: segment2PromptTaskID) {
+            guard session.current != nil else { return }
+            rememberPlace()
+            if case .hearCharacter = session.current {
+                feedback = .released
+                await SpeechService.shared.flushOutput()
+                guard session.current != nil else { return }
+                SpeechService.shared.speak(character, screen: .segment2)
+                return
+            }
             guard feedback == nil, session.current != nil else { return }
             await SpeechService.shared.flushOutput()
             guard feedback == nil, session.current != nil else { return }
@@ -100,7 +121,18 @@ struct Segment2PracticeFlow: View {
         case .readCharacter:
             let line = session.readIsReturn ? "我们再读一次这个字" : "这个字读什么？"
             SpeechService.shared.speak(line, screen: .segment2)
+        case .hearCharacter:
+            SpeechService.shared.speak(character, screen: .segment2)
         }
+    }
+
+    private func rememberPlace() {
+        PracticeMemory.saveSegment2(
+            character: character,
+            photoPaths: roundPaths,
+            questions: session.questions,
+            index: session.index
+        )
     }
 
     @ViewBuilder
@@ -152,6 +184,9 @@ struct Segment2PracticeFlow: View {
                 feedback = success ? .correct : .released
             }
             .id("read-\(session.index)-\(questionAttempt)")
+        case .hearCharacter:
+            HearCharacterView(character: character)
+                .id("hear-\(session.index)-\(questionAttempt)")
         }
     }
 
@@ -171,11 +206,20 @@ struct Segment2PracticeFlow: View {
 
     private func advance() {
         guard let feedback else { return }
+        let question = session.current
         let answer: Segment2Session.Answer
         switch feedback {
         case .correct: answer = .correct
         case .released: answer = .released
         case .wrong: answer = .wrong
+        }
+        if case .readCharacter = question {
+            if answer == .correct {
+                PracticeMemory.setNeedsPractice(character, false)
+            } else if answer == .released {
+                PracticeMemory.setNeedsPractice(character, true)
+                PracticeReplay.notePronunciationReleased()
+            }
         }
         let move = session.take(answer)
         self.feedback = nil
@@ -187,11 +231,43 @@ struct Segment2PracticeFlow: View {
             questionAttempt += 1
             FeedbackSound.shared.playTap()
         case .done:
+            PracticeMemory.clearBookmark(character)
             let record = CharacterProgressStore.record(for: character, in: modelContext)
             record.segment2Complete = true
             try? modelContext.save()
             path.append(SnapZiRoute.segmentCelebration(character, 2))
         }
+    }
+}
+
+private struct HearCharacterView: View {
+    let character: String
+
+    private let tile: CGFloat = 268
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Text(character)
+                .font(.system(size: tile * 0.68, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: tile, height: tile)
+                .background(AppTheme.orange, in: RoundedRectangle(cornerRadius: 40, style: .continuous))
+                .padding(12)
+                .background(Color.white, in: RoundedRectangle(cornerRadius: 52, style: .continuous))
+
+            Button {
+                SpeechService.shared.speak(character, screen: .segment2)
+            } label: {
+                Image(systemName: "speaker.wave.2.fill")
+                    .font(.system(size: 28, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 132, height: 56)
+                    .background(AppTheme.orange, in: Capsule())
+            }
+            .buttonStyle(RaisedPressButtonStyle())
+            .accessibilityLabel("读音")
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -820,6 +896,7 @@ private struct ReadCharacterView: View {
 
     @State private var phase: Phase = .waiting
     @State private var listenGeneration = 0
+    @State private var speakAttempts = 0
 
     private enum Phase { case waiting, recording }
 
@@ -897,6 +974,7 @@ private struct ReadCharacterView: View {
         listenGeneration += 1
         SpeechRecognitionService.shared.stopListening()
         phase = .waiting
+        speakAttempts = 0
         _ = await SpeechRecognitionService.shared.requestAuthorization()
     }
 
@@ -918,7 +996,7 @@ private struct ReadCharacterView: View {
             await listen(generation: generation)
             try? await Task.sleep(for: .seconds(8))
             guard generation == listenGeneration, phase == .recording, feedback == nil else { return }
-            finish(success: false)
+            noteSpeakingMiss()
         }
     }
 
@@ -943,8 +1021,21 @@ private struct ReadCharacterView: View {
                     await listen(generation: generation)
                     return
                 }
-                finish(success: false)
+                noteSpeakingMiss()
             }
+        }
+    }
+
+    /// 一次没对上先回到麦克风。两次都没对上才播正确读音，不打红叉。
+    private func noteSpeakingMiss() {
+        guard phase == .recording, feedback == nil else { return }
+        listenGeneration += 1
+        SpeechRecognitionService.shared.stopListening()
+        speakAttempts += 1
+        if speakAttempts >= 2 {
+            releaseSpeaking()
+        } else {
+            phase = .waiting
         }
     }
 
@@ -952,15 +1043,19 @@ private struct ReadCharacterView: View {
         guard phase == .recording, feedback == nil else { return }
         listenGeneration += 1
         SpeechRecognitionService.shared.stopListening()
-        let ok = success
-        onAnswer(ok)
-        if ok {
+        if success {
+            onAnswer(true)
             FeedbackSound.shared.playCorrectAfterRecording()
-        } else {
-            Task {
-                await SpeechRecognitionService.shared.drainRecordingForFeedback()
-                SpeechService.shared.speak(character, screen: .segment2)
-            }
+            return
+        }
+        releaseSpeaking()
+    }
+
+    private func releaseSpeaking() {
+        onAnswer(false)
+        Task {
+            await SpeechRecognitionService.shared.drainRecordingForFeedback()
+            SpeechService.shared.speak(character, screen: .segment2)
         }
     }
 }

@@ -48,16 +48,34 @@ struct CharacterHubView: View {
                     HStack(spacing: 0) {
                         VStack(alignment: .leading, spacing: 24) {
                             HStack(alignment: .center, spacing: 28) {
-                                Text(character)
-                                    .font(.system(size: 220, weight: .black))
-                                    .foregroundStyle(.black)
-                                    .minimumScaleFactor(0.7)
-                                    .contentShape(Rectangle())
-                                    .onTapGesture {
-                                        SpeechService.shared.speak(character, screen: .hub)
+                                if photos.isEmpty {
+                                    Text(character)
+                                        .font(.system(size: 220, weight: .black))
+                                        .foregroundStyle(.black)
+                                        .minimumScaleFactor(0.7)
+                                        .contentShape(Rectangle())
+                                        .onTapGesture {
+                                            SpeechService.shared.speak(character, screen: .hub)
+                                        }
+                                        .accessibilityAddTraits(.isButton)
+                                        .accessibilityLabel("\(character)的读音")
+                                } else {
+                                    Button {
+                                        FeedbackSound.shared.playTap()
+                                        path.append(SnapZiRoute.characterIntro(character))
+                                    } label: {
+                                        Text(character)
+                                            .font(.system(size: 108, weight: .black))
+                                            .foregroundStyle(.white)
+                                            .frame(width: 164, height: 164)
+                                            .background(
+                                                AppTheme.hubOrange,
+                                                in: RoundedRectangle(cornerRadius: 36, style: .continuous)
+                                            )
                                     }
-                                    .accessibilityAddTraits(.isButton)
-                                    .accessibilityLabel("\(character)的读音")
+                                    .buttonStyle(RaisedPressButtonStyle())
+                                    .accessibilityLabel("认识\(character)")
+                                }
                                 if !pendingWords.isEmpty {
                                     VStack(alignment: .leading, spacing: 10) {
                                         ForEach(pendingWords, id: \.self) { word in
@@ -248,11 +266,17 @@ struct CharacterHubView: View {
             return
         }
         PracticeReplay.beginPracticeSession(path: &path)
+        PracticeReplay.setLimitSpeaking(PracticeMemory.needsPractice(character))
         PracticeReplay.selectRound(character: character, photos: photos)
         let progress = record ?? CharacterProgressStore.record(for: character, in: modelContext)
         if progress.fullyMastered {
             PracticeReplay.begin(character: character)
-            path.append(SnapZiRoute.segment1(character))
+            if PracticeMemory.bookmark(for: character)?.segment == 2 {
+                PracticeReplay.setStage(2)
+                path.append(SnapZiRoute.segment2(character))
+            } else {
+                path.append(SnapZiRoute.segment1(character))
+            }
             return
         }
         PracticeReplay.cancel()

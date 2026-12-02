@@ -15,6 +15,8 @@ struct RootNavigationView: View {
                         KeywordSelectionView(path: $path)
                     case let .characterHub(char):
                         CharacterHubView(path: $path, character: char)
+                    case let .characterIntro(char):
+                        CharacterIntroView(path: $path, character: char)
                     case let .camera(char):
                         CameraLandscapeView(path: $path, character: char)
                     case let .photoConfirm(char):
