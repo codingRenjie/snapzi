@@ -21,8 +21,20 @@ struct PhotoConfirmPageView: View {
                         .padding(32)
                 }
                 VStack(spacing: 32) {
-                    SnapZiCircleButton(systemName: "arrow.counterclockwise", size: 78, accessibilityTitle: "重拍") {
-                        path.removeLast()
+                    VStack(spacing: 8) {
+                        SnapZiCircleButton(
+                            systemName: captureStore.imageIsGenerated ? "sparkles" : "arrow.counterclockwise",
+                            size: 78,
+                            accessibilityTitle: captureStore.imageIsGenerated ? "再生成" : "重拍"
+                        ) {
+                            if captureStore.imageIsGenerated {
+                                captureStore.reopenAIGenerate = true
+                            }
+                            path.removeLast()
+                        }
+                        Text(captureStore.imageIsGenerated ? "再生成" : "重拍")
+                            .font(.caption.bold())
+                            .foregroundStyle(.black)
                     }
                     SnapZiCircleButton(systemName: "checkmark", size: 132, accessibilityTitle: "确认") {
                         path.append(SnapZiRoute.photoWordLink(character))

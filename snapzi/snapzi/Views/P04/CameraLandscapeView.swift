@@ -7,7 +7,7 @@ struct CameraLandscapeView: View {
     let character: String
 
     @State private var zoom: CGFloat = 1
-    @State private var showPicker = false
+    @State private var showAI = false
 
     var body: some View {
         ZStack {
@@ -41,8 +41,13 @@ struct CameraLandscapeView: View {
                     SnapZiCircleButton(systemName: "camera.fill", size: 132, accessibilityTitle: "拍照") {
                         NotificationCenter.default.post(name: .snapziCapturePhoto, object: nil)
                     }
-                    SnapZiCircleButton(systemName: "photo.on.rectangle", size: 78, accessibilityTitle: "相册") {
-                        showPicker = true
+                    VStack(spacing: 6) {
+                        SnapZiCircleButton(systemName: "sparkles", size: 78, accessibilityTitle: "AI生图") {
+                            showAI = true
+                        }
+                        Text("生图")
+                            .font(.caption.bold())
+                            .foregroundStyle(.white)
                     }
                 }
                 .frame(maxHeight: .infinity)
@@ -50,14 +55,33 @@ struct CameraLandscapeView: View {
             }
         }
         .navigationBarHidden(true)
-        .sheet(isPresented: $showPicker) {
-            LegacyImagePicker { image in
-                finishWithImage(image)
+        .overlay {
+            if showAI {
+                AIImagePromptView(
+                    prompt: Binding(
+                        get: { captureStore.aiPrompt },
+                        set: { captureStore.aiPrompt = $0 }
+                    )
+                ) { image in
+                    showAI = false
+                    finishWithGeneratedImage(image)
+                } onClose: {
+                    showAI = false
+                }
             }
         }
         .onAppear {
             captureStore.keywordCharacter = character
             captureStore.suggestedWords = KeywordCatalog.shared.entry(for: character)?.relatedWords ?? []
+            if captureStore.reopenAIGenerate {
+                captureStore.reopenAIGenerate = false
+                showAI = true
+            }
+        }
+        .onChange(of: captureStore.reopenAIGenerate) { _, reopen in
+            guard reopen else { return }
+            captureStore.reopenAIGenerate = false
+            showAI = true
         }
         .onReceive(NotificationCenter.default.publisher(for: .snapziPhotoCaptured)) { note in
             guard let image = note.object as? UIImage else { return }
@@ -68,6 +92,7 @@ struct CameraLandscapeView: View {
     private func finishWithImage(_ image: UIImage) {
         let normalized = image.normalizedUpOrientation()
         let side = min(normalized.size.width, normalized.size.height)
+        captureStore.imageIsGenerated = false
         captureStore.sourceImage = normalized
         captureStore.squareImage = ImageSquareProcessor.squareCrop(normalized)
         captureStore.appliedCrop = CGRect(
@@ -76,6 +101,15 @@ struct CameraLandscapeView: View {
             width: side,
             height: side
         )
+        path.append(SnapZiRoute.photoConfirm(character))
+    }
+
+    private func finishWithGeneratedImage(_ image: UIImage) {
+        let normalized = image.normalizedUpOrientation()
+        captureStore.imageIsGenerated = true
+        captureStore.sourceImage = normalized
+        captureStore.squareImage = normalized
+        captureStore.appliedCrop = CGRect(origin: .zero, size: normalized.size)
         path.append(SnapZiRoute.photoConfirm(character))
     }
 }
@@ -254,37 +288,3 @@ final class CameraPreviewUIView: UIView {
     }
 }
 
-struct LegacyImagePicker: UIViewControllerRepresentable {
-    var onImage: (UIImage) -> Void
-    @Environment(\.dismiss) private var dismiss
-
-    func makeUIViewController(context: Context) -> UIImagePickerController {
-        let picker = UIImagePickerController()
-        picker.sourceType = .photoLibrary
-        picker.delegate = context.coordinator
-        return picker
-    }
-
-    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
-
-    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
-
-    final class Coordinator: NSObject, UINavigationControllerDelegate, UIImagePickerControllerDelegate {
-        let parent: LegacyImagePicker
-        init(parent: LegacyImagePicker) { self.parent = parent }
-
-        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
-            parent.dismiss()
-        }
-
-        func imagePickerController(
-            _ picker: UIImagePickerController,
-            didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
-        ) {
-            defer { parent.dismiss() }
-            if let image = info[.originalImage] as? UIImage {
-                parent.onImage(image)
-            }
-        }
-    }
-}

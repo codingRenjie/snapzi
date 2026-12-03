@@ -122,8 +122,13 @@ final class FeedbackSound {
         let capturing = session.category == .record || session.category == .playAndRecord
         if !cue.stopsSpeech {
             if capturing {
-                _ = SpeechRecognitionService.shared.playCaptureCue(named: cue.rawValue, volume: cue.volume)
-                return
+                if SpeechRecognitionService.shared.playCaptureCue(named: cue.rawValue, volume: cue.volume) {
+                    return
+                }
+                // 生图语音停掉后引擎已经没了，会话却还停在录音。这一声不能吞掉。
+                if SpeechRecognitionService.shared.isEngineLive {
+                    return
+                }
             }
             // 刚装好时会话还是环境音。这时 play() 会返回成功，但静音开关下实际没有声音，也不能就此停下。
             let ready = session.category == .playback && session.mode == .default

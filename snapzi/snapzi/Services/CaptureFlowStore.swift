@@ -11,4 +11,10 @@ final class CaptureFlowStore {
     var appliedCrop: CGRect?
     var suggestedWords: [String] = []
     var selectedWord: String = ""
+    /// 这张图是 AI 生成的。确认页左边回到生图，而不是重拍。
+    var imageIsGenerated = false
+    /// 生图对话框里的那句话。再生成时还留着。
+    var aiPrompt = ""
+    /// 从确认页回到拍照页时，重新打开生图对话框。
+    var reopenAIGenerate = false
 }

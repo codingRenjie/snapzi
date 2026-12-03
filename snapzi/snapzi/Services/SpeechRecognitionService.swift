@@ -42,7 +42,10 @@ final class SpeechRecognitionService: NSObject {
         scheduleRelease(nil)
     }
 
-    /// 等录音引擎停干净、会话离开 `.record`，再播短音效，避免与 `AVAudioEngine` 抢会话。
+    /// 录音引擎还在跑。停掉之后会话可能仍是 `.playAndRecord`，那时不能再往引擎里送声效。
+    var isEngineLive: Bool { capture != nil }
+
+    /// 等录音引擎停干净，并把会话交回播放，再播短音效。
     func awaitCaptureIdle() async {
         await withCheckedContinuation { scheduleRelease($0) }
     }
@@ -77,6 +80,10 @@ final class SpeechRecognitionService: NSObject {
         isDrainingCapture = true
         Task.detached { @concurrent in
             current.stopEngine()
+            let session = AVAudioSession.sharedInstance()
+            if session.category == .record || session.category == .playAndRecord {
+                try? await AudioSessionActivation.prepareForFeedbackPlayback()
+            }
             await MainActor.run {
                 self.isDrainingCapture = false
                 self.resumeDrainWaiters()
