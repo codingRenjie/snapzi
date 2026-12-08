@@ -7,10 +7,12 @@ struct PracticeRingButton: View {
     var segment2Done: Bool
     var segment3Done: Bool
     var enabled: Bool
+    /// 1-3 画布上外圈约 168，中间圆约 111。
+    var ringDiameter: CGFloat = 168
+    var centerDiameter: CGFloat = 111
     var action: () -> Void
 
-    private let ringDiameter: CGFloat = 116
-    private let centerDiameter: CGFloat = 74
+    private var lineWidth: CGFloat { ringDiameter * 12 / 116 }
 
     @State private var ringContracted = false
 
@@ -25,7 +27,8 @@ struct PracticeRingButton: View {
                 PracticeRingArcs(
                     segment1Done: enabled && segment1Done,
                     segment2Done: enabled && segment2Done,
-                    segment3Done: enabled && segment3Done
+                    segment3Done: enabled && segment3Done,
+                    lineWidth: lineWidth
                 )
                 .frame(width: ringDiameter, height: ringDiameter)
                 .scaleEffect(ringContracted ? 0.92 : 1)
@@ -41,7 +44,7 @@ struct PracticeRingButton: View {
                 Image("IconPractice")
                     .resizable()
                     .scaledToFit()
-                    .padding(18)
+                    .padding(centerDiameter * 0.12)
                     .frame(width: centerDiameter, height: centerDiameter)
                     .opacity(enabled ? 1 : 0.85)
             }
@@ -57,6 +60,7 @@ private struct PracticeRingArcs: View {
     let segment1Done: Bool
     let segment2Done: Bool
     let segment3Done: Bool
+    var lineWidth: CGFloat = 12
 
     var body: some View {
         ZStack {
@@ -74,7 +78,7 @@ private struct PracticeRingArcs: View {
             .trim(from: start, to: start + span)
             .stroke(
                 filled ? AppTheme.button : AppTheme.hubRing,
-                style: StrokeStyle(lineWidth: 12, lineCap: .round)
+                style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
             )
             .rotationEffect(.degrees(-90))
     }

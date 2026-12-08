@@ -42,63 +42,70 @@ struct CharacterHubView: View {
         ZStack {
             AppTheme.hubCyan.ignoresSafeArea()
             GeometryReader { geo in
-                let topInset = max(geo.safeAreaInsets.top, 20)
-                let trailingInset = max(geo.safeAreaInsets.trailing, 28)
-                ZStack(alignment: .topTrailing) {
-                    HStack(spacing: 0) {
-                        VStack(alignment: .leading, spacing: 24) {
-                            HStack(alignment: .center, spacing: 28) {
-                                if photos.isEmpty {
-                                    Text(character)
-                                        .font(.system(size: 220, weight: .black))
-                                        .foregroundStyle(.black)
-                                        .minimumScaleFactor(0.7)
-                                        .contentShape(Rectangle())
-                                        .onTapGesture {
-                                            SpeechService.shared.speak(character, screen: .hub)
-                                        }
-                                        .accessibilityAddTraits(.isButton)
-                                        .accessibilityLabel("\(character)的读音")
-                                } else {
-                                    Button {
-                                        FeedbackSound.shared.playTap()
-                                        path.append(SnapZiRoute.characterIntro(character))
-                                    } label: {
-                                        Text(character)
-                                            .font(.system(size: 108, weight: .black))
-                                            .foregroundStyle(.white)
-                                            .frame(width: 164, height: 164)
-                                            .background(
-                                                AppTheme.hubOrange,
-                                                in: RoundedRectangle(cornerRadius: 36, style: .continuous)
-                                            )
+                let scale = SnapZiCanvas.scale(for: geo.size.width)
+                ZStack(alignment: .topLeading) {
+                    VStack(alignment: .leading, spacing: 95 * scale) {
+                        HStack(alignment: .center, spacing: 28 * scale) {
+                            if photos.isEmpty {
+                                Text(character)
+                                    .font(.system(size: 176 * scale, weight: .black))
+                                    .foregroundStyle(.black)
+                                    .minimumScaleFactor(0.7)
+                                    .contentShape(Rectangle())
+                                    .onTapGesture {
+                                        SpeechService.shared.speak(character, screen: .hub)
                                     }
-                                    .buttonStyle(RaisedPressButtonStyle())
-                                    .accessibilityLabel("认识\(character)")
+                                    .accessibilityAddTraits(.isButton)
+                                    .accessibilityLabel("\(character)的读音")
+                            } else {
+                                Button {
+                                    FeedbackSound.shared.playTap()
+                                    path.append(SnapZiRoute.characterIntro(character))
+                                } label: {
+                                    Text(character)
+                                        .font(.system(size: 116 * scale, weight: .black))
+                                        .foregroundStyle(.white)
+                                        .frame(width: 176 * scale, height: 176 * scale)
+                                        .background(
+                                            AppTheme.hubOrange,
+                                            in: RoundedRectangle(cornerRadius: 40 * scale, style: .continuous)
+                                        )
                                 }
-                                if !pendingWords.isEmpty {
-                                    VStack(alignment: .leading, spacing: 10) {
-                                        ForEach(pendingWords, id: \.self) { word in
-                                            Text(word)
-                                                .font(.system(size: 26, weight: .regular))
-                                                .foregroundStyle(.black)
-                                        }
+                                .buttonStyle(RaisedPressButtonStyle())
+                                .accessibilityLabel("认识\(character)")
+                            }
+                            if !pendingWords.isEmpty {
+                                VStack(alignment: .leading, spacing: 6 * scale) {
+                                    ForEach(pendingWords, id: \.self) { word in
+                                        Text(word)
+                                            .font(.system(size: 32 * scale, weight: .regular))
+                                            .foregroundStyle(.black)
                                     }
                                 }
                             }
-
-                            photoGrid(photos: photos)
-                                .layoutPriority(1)
                         }
-                        .padding(.leading, max(geo.safeAreaInsets.leading, 48))
-                        .padding(.top, topInset + 8)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
-                        actionRail(record: record)
-                            .frame(width: 188)
-                            .padding(.trailing, trailingInset)
+                        photoGrid(photos: photos, scale: scale)
                     }
+                    .padding(.leading, 88 * scale)
+                    .padding(.top, 69 * scale)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
+                    actionRail(scale: scale, record: record)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+
+                    if deleteMarkedPath == nil {
+                        SnapZiCircleButton(
+                            assetName: "IconLibrary",
+                            size: SnapZiCanvas.CornerButton.diameter * scale,
+                            accessibilityTitle: "已学"
+                        ) {
+                            path.append(SnapZiRoute.characterLibrary)
+                        }
+                        .padding(.top, SnapZiCanvas.CornerButton.top * scale)
+                        .padding(.trailing, SnapZiCanvas.CornerButton.edge * scale)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    }
                 }
             }
             .ignoresSafeArea()
@@ -138,87 +145,85 @@ struct CharacterHubView: View {
         }
     }
 
-    /// 右侧一列：已学、首页、拍照、练习。拍照最大。
-    private func actionRail(record: LearnedCharacter?) -> some View {
-        VStack(spacing: 22) {
-            if deleteMarkedPath == nil {
-                SnapZiCircleButton(assetName: "IconLibrary", size: 72, accessibilityTitle: "已学") {
-                    path.append(SnapZiRoute.characterLibrary)
-                }
-            }
-
-            SnapZiCircleButton(assetName: "IconHome", size: 78, accessibilityTitle: "首页") {
+    /// 右侧一列：首页、拍照、练习。以拍照为中心收拢。学过是角上那颗小按钮，和这一列分开。
+    private func actionRail(scale: CGFloat, record: LearnedCharacter?) -> some View {
+        let round = 136 * scale
+        let ring = 168 * scale
+        // 练习环比圆按钮大，空隙按边缘算，两段一样长，拍照会看起来居中。
+        let gapAboveCamera = 32 * scale
+        let gapBelowCamera = 32 * scale
+        let cornerBottom = (SnapZiCanvas.CornerButton.top + SnapZiCanvas.CornerButton.diameter) * scale
+        return VStack(spacing: 0) {
+            SnapZiCircleButton(assetName: "IconHome", size: round, accessibilityTitle: "首页") {
                 path = NavigationPath()
             }
-
-            SnapZiCircleButton(assetName: "IconCamera", size: 112, accessibilityTitle: "拍照") {
+            Color.clear.frame(height: gapAboveCamera)
+            SnapZiCircleButton(assetName: "IconCamera", size: round, iconInset: 0.15, accessibilityTitle: "拍照") {
                 path.append(SnapZiRoute.camera(character))
             }
-
+            Color.clear.frame(height: gapBelowCamera)
             PracticeRingButton(
                 segment1Done: record?.segment1Complete ?? false,
                 segment2Done: record?.segment2Complete ?? false,
                 segment3Done: record?.segment3Complete ?? false,
-                enabled: !photos.isEmpty
+                enabled: !photos.isEmpty,
+                ringDiameter: ring,
+                centerDiameter: 111 * scale
             ) {
                 startPractice(record: record, photos: photos)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+        .frame(width: ring)
+        .padding(.top, cornerBottom + 64 * scale)
+        .padding(.trailing, 102 * scale)
     }
 
     @ViewBuilder
-    private func photoGrid(photos: [CapturedWordPhoto]) -> some View {
-        GeometryReader { proxy in
-            let spacing: CGFloat = 22
-            let bottomSlack: CGFloat = 16
-            let widthTile = (proxy.size.width - spacing * 2) / 3
-            let heightTile = (proxy.size.height - spacing - bottomSlack) / 2
-            let tile = max(120, min(widthTile, heightTile))
-            let columns = Array(repeating: GridItem(.fixed(tile), spacing: spacing), count: 3)
-            ScrollView {
-                LazyVGrid(columns: columns, alignment: .leading, spacing: spacing) {
-                    ForEach(photos, id: \.persistentModelID) { photo in
-                        let marked = deleteMarkedPath == photo.relativePath
-                        HubPhotoTile(
-                            photo: photo,
-                            side: tile,
-                            showsDelete: marked,
-                            onTap: {
-                                if deleteMarkedPath != nil {
-                                    deleteMarkedPath = nil
-                                    return
-                                }
-                                SpeechService.shared.speak(photo.wordPhrase, screen: .hub)
-                            },
-                            onLongPress: {
-                                FeedbackSound.shared.playTap()
-                                deleteMarkedPath = photo.relativePath
-                            },
-                            onDelete: {
-                                photoPendingDelete = photo
-                                showDeleteConfirm = true
+    private func photoGrid(photos: [CapturedWordPhoto], scale: CGFloat) -> some View {
+        let side = 178 * scale
+        let spacing = 22 * scale
+        let columns = Array(repeating: GridItem(.fixed(side), spacing: spacing), count: 3)
+        ScrollView {
+            LazyVGrid(columns: columns, alignment: .leading, spacing: spacing) {
+                ForEach(photos, id: \.persistentModelID) { photo in
+                    let marked = deleteMarkedPath == photo.relativePath
+                    HubPhotoTile(
+                        photo: photo,
+                        side: side,
+                        showsDelete: marked,
+                        onTap: {
+                            if deleteMarkedPath != nil {
+                                deleteMarkedPath = nil
+                                return
                             }
-                        )
-                        .zIndex(marked ? 2 : 0)
-                    }
-                }
-                .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .topLeading)
-                .padding(.top, deleteMarkedPath == nil ? 0 : 6)
-                .background {
-                    Color.clear
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            deleteMarkedPath = nil
+                            SpeechService.shared.speak(photo.wordPhrase, screen: .hub)
+                        },
+                        onLongPress: {
+                            FeedbackSound.shared.playTap()
+                            deleteMarkedPath = photo.relativePath
+                        },
+                        onDelete: {
+                            photoPendingDelete = photo
+                            showDeleteConfirm = true
                         }
+                    )
+                    .zIndex(marked ? 2 : 0)
                 }
             }
-            .scrollClipDisabled(deleteMarkedPath != nil)
-            .scrollIndicators(photos.count > 6 ? .visible : .hidden, axes: .vertical)
-            .scrollIndicatorsFlash(onAppear: photos.count > 6)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .padding(.top, deleteMarkedPath == nil ? 0 : 6)
+            .background {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        deleteMarkedPath = nil
+                    }
+            }
         }
+        .scrollClipDisabled(deleteMarkedPath != nil)
+        .scrollIndicators(photos.count > 6 ? .visible : .hidden, axes: .vertical)
+        .scrollIndicatorsFlash(onAppear: photos.count > 6)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(.bottom, 28)
     }
 
     private func deletePhoto(_ photo: CapturedWordPhoto) {
@@ -312,10 +317,9 @@ private struct HubPhotoTile: View {
 
     var body: some View {
         let image = PhotoStorage.load(relativePath: photo.relativePath)
-        let corner = max(18, side * 0.12)
-        let labelIsBlack = image?.prefersBlackLabel ?? true
+        let corner = max(18, side * 0.18)
         ZStack(alignment: .topTrailing) {
-            ZStack {
+            ZStack(alignment: .bottom) {
                 if let image {
                     Image(uiImage: image)
                         .resizable()
@@ -324,11 +328,13 @@ private struct HubPhotoTile: View {
                     Color.white.opacity(0.92)
                 }
                 Text(photo.wordPhrase)
-                    .font(.system(size: side * 0.32, weight: .heavy))
-                    .minimumScaleFactor(0.45)
+                    .font(.system(size: side * 0.18, weight: .bold))
+                    .minimumScaleFactor(0.5)
                     .lineLimit(1)
-                    .foregroundStyle(labelIsBlack ? Color.black : Color.white)
-                    .padding(.horizontal, side * 0.06)
+                    .foregroundStyle(.white)
+                    .padding(.vertical, side * 0.06)
+                    .frame(maxWidth: .infinity)
+                    .background(Color.black.opacity(0.38))
             }
             .frame(width: side, height: side)
             .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))

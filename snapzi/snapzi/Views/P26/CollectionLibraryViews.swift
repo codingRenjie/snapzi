@@ -9,78 +9,47 @@ struct CharacterLibraryView: View {
 
     var body: some View {
         let mastered = CharacterProgressStore.masteredCharacters(in: modelContext)
-        HStack(spacing: 0) {
-            ZStack {
-                AppTheme.mascot
-                VStack(spacing: 18) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text("你已经学了")
-                            .font(.title2.bold())
-                        Text("\(mastered.count)")
-                            .font(.system(size: 72, weight: .black))
-                        Text("个字")
-                            .font(.title2.bold())
-                    }
-                    .foregroundStyle(.black)
-                    PaipaiSlot(pose: "cheer")
-                        .frame(width: 220, height: 180)
+        GeometryReader { geo in
+            let scale = SnapZiCanvas.scale(for: geo.size.width)
+            let yellowWidth = geo.size.width * SnapZiCanvas.yellowShare
+            ZStack(alignment: .bottom) {
+                HStack(spacing: 0) {
+                    learnedSide(masteredCount: mastered.count, scale: scale)
+                        .frame(width: yellowWidth)
+                    characterSide(mastered: mastered, scale: scale)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                HStack(spacing: 0) {
                     ReviewLaunchButton(
                         path: $path,
                         title: "开始复习",
                         pill: true,
-                        assetName: "IconRepeat"
+                        assetName: "IconRepeat",
+                        pillWidth: SnapZiCanvas.Pill.width * scale,
+                        pillHeight: SnapZiCanvas.Pill.height * scale,
+                        pillIcon: SnapZiCanvas.Pill.icon * scale,
+                        pillFont: SnapZiCanvas.Pill.font * scale
                     )
-                }
-                .padding(.horizontal, 24)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .overlay(alignment: .topLeading) {
-                SnapZiCircleButton(assetName: "IconHome", size: 72, accessibilityTitle: "首页") {
-                    path = NavigationPath()
-                }
-                .padding(.top, 20)
-                .padding(.leading, 24)
-            }
-
-            ZStack(alignment: .bottom) {
-                AppTheme.paper
-                ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 108), spacing: 16)], spacing: 16) {
-                        ForEach(mastered, id: \.character) { item in
-                            let isSelected = selected == item.character
-                            Button {
-                                selected = item.character
-                                SpeechService.shared.speak(item.character, screen: .library)
-                            } label: {
-                                Text(item.character)
-                                    .font(.system(size: 48, weight: .bold))
-                                    .foregroundStyle(isSelected ? Color.white : Color.black)
-                                    .frame(width: 108, height: 108)
-                                    .background(
-                                        isSelected ? AppTheme.hanzi : Color.white,
-                                        in: RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                    )
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                            .stroke(AppTheme.hanzi, lineWidth: 3)
-                                    )
-                            }
-                            .buttonStyle(.plain)
+                    .frame(width: yellowWidth)
+                    SnapZiPillButton(
+                        title: "再玩一遍",
+                        assetName: "IconAgain",
+                        disabled: selected == nil,
+                        width: SnapZiCanvas.Pill.width * scale,
+                        height: SnapZiCanvas.Pill.height * scale,
+                        iconSide: SnapZiCanvas.Pill.icon * scale,
+                        fontSize: SnapZiCanvas.Pill.font * scale
+                    ) {
+                        guard let selected else {
+                            showNeedPickAlert = true
+                            return
                         }
+                        path.append(SnapZiRoute.characterHub(selected))
                     }
-                    .padding(28)
-                    .padding(.bottom, 96)
+                    .frame(maxWidth: .infinity)
                 }
-                SnapZiPillButton(title: "再玩一遍", assetName: "IconAgain", disabled: selected == nil) {
-                    guard let selected else {
-                        showNeedPickAlert = true
-                        return
-                    }
-                    path.append(SnapZiRoute.characterHub(selected))
-                }
-                .padding(.bottom, 24)
+                .padding(.bottom, (SnapZiCanvas.CornerButton.top + 10) * scale)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .ignoresSafeArea()
         .navigationBarHidden(true)
@@ -91,6 +60,75 @@ struct CharacterLibraryView: View {
         }
         .onDisappear {
             SpeechService.shared.stop(screen: .library)
+        }
+    }
+
+    private func learnedSide(masteredCount: Int, scale: CGFloat) -> some View {
+        ZStack(alignment: .topLeading) {
+            AppTheme.mascot
+            VStack(spacing: 18 * scale) {
+                HStack(alignment: .firstTextBaseline, spacing: 8 * scale) {
+                    Text("你已经学了")
+                        .font(.system(size: 22 * scale, weight: .bold))
+                    Text("\(masteredCount)")
+                        .font(.system(size: 72 * scale, weight: .black))
+                    Text("个字")
+                        .font(.system(size: 22 * scale, weight: .bold))
+                }
+                .foregroundStyle(.black)
+                PaipaiSlot(pose: "cheer")
+                    .frame(width: 280 * scale, height: 230 * scale)
+            }
+            .padding(.bottom, (SnapZiCanvas.Pill.height + SnapZiCanvas.CornerButton.top + 10) * scale)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            SnapZiCircleButton(
+                assetName: "IconHome",
+                size: SnapZiCanvas.CornerButton.diameter * scale,
+                accessibilityTitle: "首页"
+            ) {
+                path = NavigationPath()
+            }
+            .padding(.top, SnapZiCanvas.CornerButton.top * scale)
+            .padding(.leading, SnapZiCanvas.CornerButton.edge * scale)
+        }
+    }
+
+    private func characterSide(mastered: [LearnedCharacter], scale: CGFloat) -> some View {
+        let gap = 28 * scale
+        let inset = 24 * scale
+        let inner = (1 - SnapZiCanvas.yellowShare) * SnapZiCanvas.width * scale - inset * 2 - gap * 2
+        let tile = max(72 * scale, inner / 3)
+        let columns = Array(repeating: GridItem(.fixed(tile), spacing: gap), count: 3)
+        return ZStack {
+            AppTheme.paper
+            ScrollView {
+                LazyVGrid(columns: columns, spacing: gap) {
+                    ForEach(mastered, id: \.character) { item in
+                        let isSelected = selected == item.character
+                        Button {
+                            selected = item.character
+                            SpeechService.shared.speak(item.character, screen: .library)
+                        } label: {
+                            Text(item.character)
+                                .font(.system(size: tile * 0.42, weight: .bold))
+                                .foregroundStyle(isSelected ? Color.white : Color.black)
+                                .frame(width: tile, height: tile)
+                                .background(
+                                    isSelected ? AppTheme.hanzi : Color.white,
+                                    in: RoundedRectangle(cornerRadius: tile * 0.2, style: .continuous)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: tile * 0.2, style: .continuous)
+                                        .stroke(AppTheme.hanzi, lineWidth: 3)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, inset)
+                .padding(.top, 36 * scale)
+                .padding(.bottom, (SnapZiCanvas.Pill.height + SnapZiCanvas.CornerButton.top + 26) * scale)
+            }
         }
     }
 }

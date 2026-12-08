@@ -9,13 +9,25 @@ struct ReviewLaunchButton: View {
     var pill: Bool = false
     var assetName: String? = nil
     var color: Color = AppTheme.button
+    var pillWidth: CGFloat? = nil
+    var pillHeight: CGFloat = 68
+    var pillIcon: CGFloat = 36
+    var pillFont: CGFloat? = nil
 
     @State private var showLearnFirst = false
 
     var body: some View {
         Group {
             if pill, let assetName {
-                SnapZiPillButton(title: title, assetName: assetName, color: color) {
+                SnapZiPillButton(
+                    title: title,
+                    assetName: assetName,
+                    color: color,
+                    width: pillWidth,
+                    height: pillHeight,
+                    iconSide: pillIcon,
+                    fontSize: pillFont
+                ) {
                     launchReview()
                 }
             } else {

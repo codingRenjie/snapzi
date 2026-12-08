@@ -21,17 +21,24 @@ struct KeywordSelectionView: View {
     }
 
     var body: some View {
-        ZStack {
-            AppTheme.paper.ignoresSafeArea()
-            VStack(spacing: 16) {
+        GeometryReader { geo in
+            let scale = SnapZiCanvas.scale(for: geo.size.width)
+            let diameter = SnapZiCanvas.CornerButton.diameter * scale
+            let top = SnapZiCanvas.CornerButton.top * scale
+            let edge = SnapZiCanvas.CornerButton.edge * scale
+            ZStack(alignment: .top) {
+                VStack(spacing: 0) {
+                    Color.clear.frame(height: top + diameter + 16 * scale)
+                    keywordBody
+                }
                 HStack {
-                    SnapZiCircleButton(assetName: "IconHome", size: 76, accessibilityTitle: "首页") {
+                    SnapZiCircleButton(assetName: "IconHome", size: diameter, accessibilityTitle: "首页") {
                         path = NavigationPath()
                     }
                     Spacer()
                     SnapZiCircleButton(
                         assetName: "IconCorrect",
-                        size: 76,
+                        size: diameter,
                         disabled: selected == nil,
                         accessibilityTitle: "确认"
                     ) {
@@ -42,33 +49,12 @@ struct KeywordSelectionView: View {
                         path.append(SnapZiRoute.characterHub(selected.char))
                     }
                 }
-                .padding(.horizontal, 24)
-
-                if pickableKeywords.isEmpty {
-                    Spacer()
-                    Text("暂时没有可新学的字")
-                        .font(.title2)
-                    Text("已完成三段练习的字可以在首页「复习」里巩固。")
-                        .font(.body)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 40)
-                    Spacer()
-                } else {
-                    ScrollView {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 16)], spacing: 16) {
-                            ForEach(pickableKeywords) { entry in
-                                KeywordTile(entry: entry, isSelected: selected?.char == entry.char) {
-                                    SpeechService.shared.speak(entry.char, screen: .keyword)
-                                    selected = entry
-                                }
-                            }
-                        }
-                        .padding(24)
-                    }
-                }
+                .padding(.top, top)
+                .padding(.horizontal, edge)
             }
         }
+        .ignoresSafeArea()
+        .background(AppTheme.paper.ignoresSafeArea())
         .navigationBarHidden(true)
         .onDisappear {
             SpeechService.shared.stop(screen: .keyword)
@@ -77,6 +63,37 @@ struct KeywordSelectionView: View {
             Button("好", role: .cancel) {
                 FeedbackSound.shared.playTap()
             }
+        }
+    }
+
+    @ViewBuilder
+    private var keywordBody: some View {
+        if pickableKeywords.isEmpty {
+            VStack(spacing: 12) {
+                Spacer()
+                Text("暂时没有可新学的字")
+                    .font(.title2)
+                Text("已完成三段练习的字可以在首页「复习」里巩固。")
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 40)
+                Spacer()
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 16)], spacing: 16) {
+                    ForEach(pickableKeywords) { entry in
+                        KeywordTile(entry: entry, isSelected: selected?.char == entry.char) {
+                            SpeechService.shared.speak(entry.char, screen: .keyword)
+                            selected = entry
+                        }
+                    }
+                }
+                .padding(24)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 }
