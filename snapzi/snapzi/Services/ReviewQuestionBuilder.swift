@@ -202,7 +202,7 @@ enum ReviewQuestionBuilder {
         let correctCount = Int.random(in: 2...3)
         var glyphs = Array(repeating: core, count: correctCount)
         var cursor = 0
-        while glyphs.count < 6, !fillers.isEmpty {
+        while glyphs.count < 9, !fillers.isEmpty {
             glyphs.append(fillers[cursor % fillers.count])
             cursor += 1
         }

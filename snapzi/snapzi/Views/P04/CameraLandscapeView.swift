@@ -11,7 +11,7 @@ struct CameraLandscapeView: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            AppTheme.paper.ignoresSafeArea()
             HStack(spacing: 0) {
                 ZStack {
                     CameraPreviewRepresentable(zoom: $zoom)
@@ -29,29 +29,25 @@ struct CameraLandscapeView: View {
                                 .offset(y: -190)
                         }
                 }
+                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
                 .padding(24)
                 .gesture(MagnificationGesture().onChanged { value in
                     zoom = min(max(value, 1), 3)
                 })
 
-                VStack(spacing: 32) {
-                    SnapZiCircleButton(systemName: "xmark", size: 78, accessibilityTitle: "取消") {
+                VStack(spacing: 28) {
+                    SnapZiCircleButton(assetName: "IconWrong", size: 84, accessibilityTitle: "取消") {
                         path.removeLast()
                     }
-                    SnapZiCircleButton(systemName: "camera.fill", size: 132, accessibilityTitle: "拍照") {
+                    SnapZiCircleButton(assetName: "IconCamera", size: 112, accessibilityTitle: "拍照") {
                         NotificationCenter.default.post(name: .snapziCapturePhoto, object: nil)
                     }
-                    VStack(spacing: 6) {
-                        SnapZiCircleButton(systemName: "sparkles", size: 78, accessibilityTitle: "AI生图") {
-                            showAI = true
-                        }
-                        Text("生图")
-                            .font(.caption.bold())
-                            .foregroundStyle(.white)
+                    SnapZiCircleButton(assetName: "IconSparkles", size: 84, accessibilityTitle: "生图") {
+                        showAI = true
                     }
                 }
-                .frame(maxHeight: .infinity)
-                .padding(.trailing, 36)
+                .frame(width: 150)
+                .padding(.trailing, 20)
             }
         }
         .navigationBarHidden(true)
@@ -67,6 +63,9 @@ struct CameraLandscapeView: View {
                     finishWithGeneratedImage(image)
                 } onClose: {
                     showAI = false
+                } onHub: {
+                    showAI = false
+                    path.removeLast()
                 }
             }
         }

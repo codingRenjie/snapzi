@@ -8,60 +8,59 @@ struct SegmentCelebrationView: View {
 
     @State private var didPlaySound = false
 
+    private var headline: String {
+        finishedSegment == 3 ? "你太棒了～" : "干得漂亮，继续"
+    }
+
+    private var spokenLine: String {
+        finishedSegment == 3 ? "你太棒了" : "干得漂亮"
+    }
+
+    private var pose: String {
+        finishedSegment == 3 ? "success" : "thumbs-up"
+    }
+
     var body: some View {
-        ZStack {
-            AppTheme.sky.ignoresSafeArea()
-            GeometryReader { geo in
-                let trailingInset = max(geo.safeAreaInsets.trailing, 28)
-                HStack(spacing: 0) {
-                    Spacer(minLength: 0)
-                    thumbsUp
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    confirmRail
-                        .frame(width: 188)
-                        .padding(.trailing, trailingInset)
+        HStack(spacing: 0) {
+            ZStack {
+                AppTheme.mascot
+                VStack(spacing: 20) {
+                    Text(headline)
+                        .font(.system(size: 52, weight: .black))
+                        .foregroundStyle(.black)
+                    PaipaiSlot(pose: pose)
+                        .frame(width: 260, height: 210)
                 }
             }
-            .ignoresSafeArea()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            ZStack {
+                AppTheme.paper
+                SnapZiCircleButton(assetName: "IconCorrect", size: 112, accessibilityTitle: "完成") {
+                    SpeechService.shared.stop(screen: .celebration)
+                    PracticeReplay.finishAfterCelebration(
+                        path: &path,
+                        character: character,
+                        finished: finishedSegment
+                    )
+                    if finishedSegment == 3, ReviewPromptCenter.take() {
+                        path.append(SnapZiRoute.reviewOffer)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .ignoresSafeArea()
         .navigationBarHidden(true)
         .onAppear {
             guard !didPlaySound else { return }
             didPlaySound = true
-            FeedbackSound.shared.playCelebration()
+            SpeechService.shared.speak(spokenLine, screen: .celebration, onFinish: {
+                FeedbackSound.shared.playCelebration()
+            })
         }
-    }
-
-    private var thumbsUp: some View {
-        Image(systemName: "hand.thumbsup.fill")
-            .font(.system(size: 280, weight: .bold))
-            .foregroundStyle(AppTheme.hubOrange)
-            .shadow(color: .black.opacity(0.12), radius: 16, x: 0, y: 8)
-            .accessibilityLabel("太棒了")
-    }
-
-    private var confirmRail: some View {
-        VStack {
-            Spacer(minLength: 0)
-            SnapZiCircleButton(
-                systemName: "checkmark",
-                size: 132,
-                color: AppTheme.hubOrange,
-                raised: true,
-                iconScale: 0.44,
-                accessibilityTitle: "完成"
-            ) {
-                PracticeReplay.finishAfterCelebration(
-                    path: &path,
-                    character: character,
-                    finished: finishedSegment
-                )
-                if finishedSegment == 3, ReviewPromptCenter.take() {
-                    path.append(SnapZiRoute.reviewOffer)
-                }
-            }
-            Spacer(minLength: 0)
+        .onDisappear {
+            SpeechService.shared.stop(screen: .celebration)
         }
-        .frame(maxHeight: .infinity)
     }
 }

@@ -12,6 +12,7 @@ struct Segment1PracticeFlow: View {
     @State private var listenGeneration = 0
     @State private var glyphChoices: [String] = []
     @State private var speakAttempts = 0
+    @State private var pickedGlyph: String?
     private let roundPaths: [String]
 
     enum Phase { case waiting, recording, correct, released }
@@ -108,14 +109,7 @@ struct Segment1PracticeFlow: View {
                     Button {
                         chooseGlyph(text)
                     } label: {
-                        Text(text)
-                            .font(.system(size: 72, weight: .bold))
-                            .foregroundStyle(glyphHighlighted(text) ? .white : .black)
-                            .frame(width: 150, height: 150)
-                            .background(
-                                glyphHighlighted(text) ? Color.green : Color.white,
-                                in: RoundedRectangle(cornerRadius: 28, style: .continuous)
-                            )
+                        glyphFace(text)
                     }
                     .buttonStyle(.plain)
                     .disabled(phase != .waiting)
@@ -137,19 +131,40 @@ struct Segment1PracticeFlow: View {
         }
     }
 
-    private func glyphHighlighted(_ text: String) -> Bool {
-        phase != .waiting && text == character
+    private func glyphFace(_ text: String) -> some View {
+        let showCorrect = phase == .correct && text == character
+        let showWrong = phase == .released && text == pickedGlyph && text != character
+        return ZStack {
+            if showCorrect {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 72, weight: .bold))
+                    .foregroundStyle(.white)
+            } else if showWrong {
+                Image(systemName: "xmark")
+                    .font(.system(size: 72, weight: .bold))
+                    .foregroundStyle(.white)
+            } else {
+                Text(text)
+                    .font(.system(size: 72, weight: .bold))
+                    .foregroundStyle(.black)
+            }
+        }
+        .frame(width: 150, height: 150)
+        .background(
+            showCorrect ? Color.green : (showWrong ? Color.red : Color.white),
+            in: RoundedRectangle(cornerRadius: 28, style: .continuous)
+        )
     }
 
     private func chooseGlyph(_ text: String) {
         guard phase == .waiting else { return }
         SpeechService.shared.stop()
+        pickedGlyph = text
         if text == character {
             phase = .correct
             FeedbackSound.shared.playCorrect()
         } else {
             phase = .released
-            SpeechService.shared.speak(character, screen: .segment1)
         }
     }
 
@@ -162,7 +177,7 @@ struct Segment1PracticeFlow: View {
                 .font(.system(size: 28, weight: .bold))
                 .foregroundStyle(.white)
                 .frame(width: 132, height: 56)
-                .background(locked ? Color.gray.opacity(0.4) : AppTheme.orange, in: Capsule())
+                .background(locked ? Color.gray.opacity(0.4) : AppTheme.button, in: Capsule())
         }
         .buttonStyle(RaisedPressButtonStyle())
         .disabled(locked)
@@ -205,7 +220,8 @@ struct Segment1PracticeFlow: View {
             SnapZiCircleButton(systemName: "checkmark", size: recordButtonSize, color: .green) {}
                 .disabled(true)
         case .released:
-            Color.clear.frame(width: recordButtonSize, height: recordButtonSize)
+            SnapZiCircleButton(systemName: "xmark", size: recordButtonSize, color: .red) {}
+                .disabled(true)
         }
     }
 
@@ -224,6 +240,7 @@ struct Segment1PracticeFlow: View {
         phase = .waiting
         matched = []
         glyphChoices = []
+        pickedGlyph = nil
         speakAttempts = 0
         guard session.current != nil else { return }
         rememberPlace()
@@ -317,7 +334,7 @@ struct Segment1PracticeFlow: View {
         }
     }
 
-    /// 一次开口没对上先回到麦克风。两次都没对上才播正确读音，不打红叉。
+    /// 一次开口没对上先回到麦克风。两次都没对上打红叉，并播正确读音。
     private func noteSpeakingMiss() {
         guard phase == .recording else { return }
         invalidateListening()
@@ -404,7 +421,7 @@ struct BreathingMicButton: View {
         SnapZiCircleButton(
             systemName: "mic.fill",
             size: size,
-            color: AppTheme.orange,
+            color: AppTheme.button,
             raised: true,
             iconScale: 0.44,
             accessibilityTitle: "录音",
@@ -428,7 +445,7 @@ struct RecordingMicIndicator: View {
     var body: some View {
         ZStack {
             Circle()
-                .fill(AppTheme.orange)
+                .fill(AppTheme.button)
                 .frame(width: size, height: size)
                 .shadow(color: .black.opacity(0.28), radius: 7, x: 0, y: 6)
             Image(systemName: "waveform")

@@ -22,14 +22,19 @@ struct KeywordSelectionView: View {
 
     var body: some View {
         ZStack {
-            AppTheme.sky.ignoresSafeArea()
+            AppTheme.paper.ignoresSafeArea()
             VStack(spacing: 16) {
                 HStack {
-                    SnapZiCircleButton(systemName: "arrow.left", size: 72, accessibilityTitle: "返回") {
-                        path.removeLast()
+                    SnapZiCircleButton(assetName: "IconHome", size: 76, accessibilityTitle: "首页") {
+                        path = NavigationPath()
                     }
                     Spacer()
-                    SnapZiCircleButton(systemName: "checkmark", size: 72, disabled: selected == nil, accessibilityTitle: "确认") {
+                    SnapZiCircleButton(
+                        assetName: "IconCorrect",
+                        size: 76,
+                        disabled: selected == nil,
+                        accessibilityTitle: "确认"
+                    ) {
                         guard let selected else {
                             showNeedPickAlert = true
                             return
@@ -48,14 +53,10 @@ struct KeywordSelectionView: View {
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 40)
-                    Text("已学字可在首页徽章进入字库/照片库查看。")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .padding(.top, 8)
                     Spacer()
                 } else {
                     ScrollView {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 16)], spacing: 16) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 16)], spacing: 16) {
                             ForEach(pickableKeywords) { entry in
                                 KeywordTile(entry: entry, isSelected: selected?.char == entry.char) {
                                     SpeechService.shared.speak(entry.char, screen: .keyword)
@@ -87,7 +88,7 @@ private struct KeywordTile: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
                 Text(entry.char)
                     .font(.system(size: 56, weight: .bold))
                 VStack(alignment: .leading, spacing: 4) {
@@ -97,13 +98,13 @@ private struct KeywordTile: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding()
-            .frame(maxWidth: .infinity, minHeight: 100, alignment: .leading)
-            .foregroundStyle(isSelected ? Color.white : Color.black)
-            .background(isSelected ? AppTheme.orange : AppTheme.card, in: RoundedRectangle(cornerRadius: 12))
+            .padding(16)
+            .frame(maxWidth: .infinity, minHeight: 108, alignment: .leading)
+            .foregroundStyle(.black)
+            .background(isSelected ? AppTheme.hanzi : Color.white, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(isSelected ? AppTheme.orange : Color.white.opacity(0.6), lineWidth: isSelected ? 3 : 1)
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(AppTheme.hanzi, lineWidth: 3)
             )
         }
         .buttonStyle(.plain)

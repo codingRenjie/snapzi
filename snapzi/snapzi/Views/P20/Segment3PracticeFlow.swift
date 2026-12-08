@@ -12,6 +12,8 @@ struct Segment3IntroView: View {
     @State private var advanced = false
     @State private var tracing = false
     @State private var demoToken = 0
+    /// 离开讲解页后保持为真。退栈时这一页会再露出来，不能把笔顺再念一遍，也不能再打开跟写页。
+    @State private var dismissed = false
 
     /// 一笔写完后，再空一拍才念下一画。
     private let strokeDuration: TimeInterval = 0.9
@@ -35,14 +37,32 @@ struct Segment3IntroView: View {
             )
         }
         .task(id: PracticeReplay.viewInstanceID) {
+            guard !dismissed else { return }
             resetDemoState()
-            await SpeechService.shared.flushOutput()
+            guard await SpeechService.shared.flushOutput() else { return }
+            guard !Task.isCancelled, !dismissed else { return }
             startDemo()
         }
         .onDisappear {
+            dismissed = true
+            advanced = true
             demoToken += 1
             SpeechService.shared.stop(screen: .segment3)
         }
+    }
+
+    private func demoStillRunning(token: Int, epoch: Int) -> Bool {
+        !dismissed && !advanced && token == demoToken && epoch == PracticeReplay.speechEpoch
+    }
+
+    /// 讲解中途离开就停住。取消的等待不算过关。
+    private func pauseDemo(for duration: Duration, token: Int, epoch: Int) async -> Bool {
+        do {
+            try await Task.sleep(for: duration)
+        } catch {
+            return false
+        }
+        return demoStillRunning(token: token, epoch: epoch)
     }
 
     private func resetDemoState() {
@@ -55,6 +75,7 @@ struct Segment3IntroView: View {
     }
 
     private func startDemo() {
+        guard !dismissed else { return }
         let guide = HanziStrokeGuide.guide(for: character)
         self.guide = guide
         reveal = Array(repeating: 1, count: guide.strokes.count)
@@ -63,53 +84,51 @@ struct Segment3IntroView: View {
         tracing = false
         let token = demoToken
         let speechEpoch = PracticeReplay.speechEpoch
+        guard demoStillRunning(token: token, epoch: speechEpoch) else { return }
         SpeechService.shared.speak(guide.intro, screen: .segment3, onFinish: {
-            guard token == demoToken, speechEpoch == PracticeReplay.speechEpoch else { return }
+            guard self.demoStillRunning(token: token, epoch: speechEpoch) else { return }
             Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(350))
-                guard token == demoToken else { return }
+                guard await self.pauseDemo(for: .milliseconds(350), token: token, epoch: speechEpoch) else { return }
                 if guide.strokePhrases.isEmpty {
-                    settleIntoWriting(token: token)
+                    self.settleIntoWriting(token: token, epoch: speechEpoch)
                 } else {
-                    speakStroke(0, guide: guide, token: token)
+                    self.speakStroke(0, guide: guide, token: token, epoch: speechEpoch)
                 }
             }
         })
     }
 
-    private func speakStroke(_ index: Int, guide: HanziStrokeGuide, token: Int) {
-        guard token == demoToken, guide.strokePhrases.indices.contains(index) else { return }
+    private func speakStroke(_ index: Int, guide: HanziStrokeGuide, token: Int, epoch: Int) {
+        guard demoStillRunning(token: token, epoch: epoch), guide.strokePhrases.indices.contains(index) else { return }
         let began = Date()
         beginStroke(index)
         let isLast = index + 1 == guide.strokePhrases.count
         SpeechService.shared.speak(guide.strokePhrases[index], screen: .segment3, onFinish: {
-            guard token == demoToken else { return }
-            let remain = max(0, strokeDuration - Date().timeIntervalSince(began))
-            let pause = remain + (isLast ? settleHold : betweenPause)
+            guard self.demoStillRunning(token: token, epoch: epoch) else { return }
+            let remain = max(0, self.strokeDuration - Date().timeIntervalSince(began))
+            let pause = remain + (isLast ? self.settleHold : self.betweenPause)
             Task { @MainActor in
-                try? await Task.sleep(for: .seconds(pause))
-                guard token == demoToken else { return }
+                guard await self.pauseDemo(for: .seconds(pause), token: token, epoch: epoch) else { return }
                 if isLast {
-                    settleIntoWriting(token: token)
+                    self.settleIntoWriting(token: token, epoch: epoch)
                 } else {
-                    speakStroke(index + 1, guide: guide, token: token)
+                    self.speakStroke(index + 1, guide: guide, token: token, epoch: epoch)
                 }
             }
         })
     }
 
     /// 黑字先停住，再在同一个田字格里淡成灰色底稿和第一笔箭头，然后进入页面 21。
-    private func settleIntoWriting(token: Int) {
-        guard token == demoToken, !advanced else { return }
+    private func settleIntoWriting(token: Int, epoch: Int) {
+        guard demoStillRunning(token: token, epoch: epoch) else { return }
         withAnimation(.easeInOut(duration: 0.55)) {
             tracing = true
         }
         Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(600))
-            guard token == demoToken else { return }
+            guard await self.pauseDemo(for: .milliseconds(600), token: token, epoch: epoch) else { return }
             SpeechService.shared.speak("现在轮到你来了！", screen: .segment3, onFinish: {
-                guard token == demoToken else { return }
-                goWrite(animated: false)
+                guard self.demoStillRunning(token: token, epoch: epoch) else { return }
+                self.goWrite(animated: false, token: token, epoch: epoch)
             })
         }
     }
@@ -126,8 +145,8 @@ struct Segment3IntroView: View {
         }
     }
 
-    private func goWrite(animated: Bool = true) {
-        guard !advanced else { return }
+    private func goWrite(animated: Bool = true, token: Int, epoch: Int) {
+        guard demoStillRunning(token: token, epoch: epoch) else { return }
         advanced = true
         demoToken += 1
         if animated {
@@ -321,6 +340,9 @@ struct Segment3FixedWritingView: View {
         .onAppear {
             PracticeStrokeHaptics.warmUp()
             armIdleTimer()
+        }
+        .onDisappear {
+            idleToken += 1
         }
     }
 

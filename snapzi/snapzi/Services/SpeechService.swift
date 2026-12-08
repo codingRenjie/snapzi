@@ -9,6 +9,7 @@ enum SpeechScreen {
     case segment2
     case segment3
     case review
+    case celebration
 }
 
 @MainActor
@@ -65,9 +66,15 @@ final class SpeechService: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     /// 切段后调用，等合成器与音频会话释放，避免上一段尾音/迟到任务干扰下一段。
-    func flushOutput() async {
+    /// 页面已经离开、任务被取消时返回 false，调用方不要再开口。
+    func flushOutput() async -> Bool {
         stop()
-        try? await Task.sleep(for: .milliseconds(150))
+        do {
+            try await Task.sleep(for: .milliseconds(150))
+        } catch {
+            return false
+        }
+        return !Task.isCancelled
     }
 
     func speak(

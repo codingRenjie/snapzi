@@ -62,7 +62,8 @@ struct BalloonBoard: View {
         screenTop: CGFloat
     ) -> some View {
         let glyph = choiceGlyph(choice)
-        let x = size.width * xFraction(index: index, count: choices.count)
+        let slot = lane(index: index)
+        let x = size.width * slot.x
         let y = centerY(index: index, elapsed: elapsed, size: size, screenTop: screenTop)
         let phase = elapsed * 1.15 + Double(index) * 0.85
         let sway = sin(phase) * 10
@@ -153,23 +154,32 @@ struct BalloonBoard: View {
         return start + (end - start) * progress(index: index, elapsed: elapsed)
     }
 
-    /// 0 在画面下方，1 表示已经完全飘出屏幕上沿。
+    /// 0 在画面下方，1 表示已经完全飘出屏幕上沿。先后出发，所以同一时刻高度不齐。
     private func progress(index: Int, elapsed: TimeInterval) -> CGFloat {
         guard startedAt != nil else { return 0 }
-        let delay = Double(index) * 0.22
-        let duration = 8.6 + Double(index % 3) * 0.7
-        return min(1, max(0, (elapsed - delay) / duration))
+        let slot = lane(index: index)
+        return min(1, max(0, (elapsed - slot.delay) / slot.duration))
+    }
+
+    /// 横着散开，不要排成一条线。起飞顺序和左右位置错开。
+    private func lane(index: Int) -> (x: CGFloat, delay: TimeInterval, duration: TimeInterval) {
+        let lanes: [(CGFloat, TimeInterval, TimeInterval)] = [
+            (0.14, 0.0, 10.4),
+            (0.72, 0.85, 9.6),
+            (0.38, 1.7, 11.0),
+            (0.86, 2.45, 9.2),
+            (0.24, 3.3, 10.8),
+            (0.56, 4.05, 9.8),
+            (0.08, 4.9, 11.2),
+            (0.68, 5.6, 10.0),
+            (0.46, 6.4, 9.4),
+        ]
+        return lanes[index % lanes.count]
     }
 
     private func choiceGlyph(_ choice: ReviewChoice) -> String {
         if case let .character(text) = choice.face { return text }
         return ""
-    }
-
-    private func xFraction(index: Int, count: Int) -> CGFloat {
-        guard count > 1 else { return 0.5 }
-        let step = 0.72 / CGFloat(count - 1)
-        return 0.14 + CGFloat(index) * step
     }
 }
 

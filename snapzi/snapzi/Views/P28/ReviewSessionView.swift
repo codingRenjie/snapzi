@@ -6,22 +6,36 @@ struct ReviewLaunchButton: View {
     @Binding var path: NavigationPath
     var title: String = "复习"
     var systemName: String = "arrow.counterclockwise"
-    var color: Color = AppTheme.orange
+    var pill: Bool = false
+    var assetName: String? = nil
+    var color: Color = AppTheme.button
 
     @State private var showLearnFirst = false
 
     var body: some View {
-        SnapZiWideButton(title: title, systemName: systemName, color: color) {
-            if let route = ReviewEntry.route(in: modelContext) {
-                path.append(route)
+        Group {
+            if pill, let assetName {
+                SnapZiPillButton(title: title, assetName: assetName, color: color) {
+                    launchReview()
+                }
             } else {
-                showLearnFirst = true
+                SnapZiWideButton(title: title, systemName: systemName, color: color) {
+                    launchReview()
+                }
             }
         }
         .alert("先学新字再复习", isPresented: $showLearnFirst) {
             Button("好", role: .cancel) {
                 FeedbackSound.shared.playTap()
             }
+        }
+    }
+
+    private func launchReview() {
+        if let route = ReviewEntry.route(in: modelContext) {
+            path.append(route)
+        } else {
+            showLearnFirst = true
         }
     }
 }
@@ -37,7 +51,7 @@ struct ReviewOfferView: View {
                 Text("有字可以复习，大约 5 分钟")
                     .font(.largeTitle.bold())
                     .multilineTextAlignment(.center)
-                SnapZiWideButton(title: "开始复习", systemName: "arrow.counterclockwise", color: AppTheme.brown) {
+                SnapZiWideButton(title: "开始复习", systemName: "arrow.counterclockwise") {
                     startReview()
                 }
                 SnapZiWideButton(title: "今天先到这", systemName: "checkmark") {
@@ -76,7 +90,7 @@ struct ReviewNotYetView: View {
                     .font(.largeTitle.bold())
                 Text("最早要到\(ReviewCalendar.dayLabel(earliest))")
                     .font(.title2)
-                SnapZiWideButton(title: "提前复习一个", systemName: "arrow.counterclockwise", color: AppTheme.brown) {
+                SnapZiWideButton(title: "提前复习一个", systemName: "arrow.counterclockwise") {
                     path.removeLast()
                     path.append(SnapZiRoute.reviewSession(true))
                 }
@@ -145,6 +159,7 @@ struct ReviewSessionView: View {
         .onAppear(perform: loadIfNeeded)
         .onDisappear {
             SpeechService.shared.stop(screen: .review)
+            SpeechService.shared.stop(screen: .celebration)
         }
         .task(id: advanceToken) {
             let token = advanceToken
@@ -295,7 +310,7 @@ struct ReviewSessionView: View {
                     .font(.system(size: 56, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(width: 220, height: 96)
-                    .background(AppTheme.orange, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .background(AppTheme.button, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
             }
             .buttonStyle(RaisedPressButtonStyle())
             .accessibilityLabel("再听一遍")
@@ -455,7 +470,9 @@ struct ReviewSessionView: View {
         commitIfNeeded()
         phase = .result
         if retryMisses == 0 {
-            FeedbackSound.shared.playCelebration()
+            SpeechService.shared.speak("再接再厉哟", screen: .celebration, onFinish: {
+                FeedbackSound.shared.playCelebration()
+            })
         }
     }
 
@@ -468,30 +485,46 @@ struct ReviewSessionView: View {
     }
 
     private var resultPage: some View {
-        VStack(spacing: 22) {
-            Image(systemName: "hand.thumbsup.fill")
-                .font(.system(size: 160, weight: .bold))
-                .foregroundStyle(AppTheme.hubOrange)
-                .accessibilityLabel("太棒了")
-            Text("太棒了")
-                .font(.system(size: 56, weight: .bold))
-            Text(parentLine)
-                .font(.title)
-                .foregroundStyle(AppTheme.brown)
-            if canContinue {
-                SnapZiWideButton(title: "再复习一个", systemName: "arrow.counterclockwise", color: AppTheme.brown) {
-                    startAnother()
-                }
-                SnapZiWideButton(title: "今天先到这", systemName: "checkmark") {
-                    leave()
-                }
-            } else {
-                SnapZiWideButton(title: "完成", systemName: "checkmark") {
-                    leave()
+        HStack(spacing: 0) {
+            ZStack {
+                AppTheme.mascot
+                VStack(spacing: 16) {
+                    Text("再接再厉哟～")
+                        .font(.system(size: 48, weight: .black))
+                        .foregroundStyle(.black)
+                    PaipaiSlot(pose: "thumbs-up")
+                        .frame(width: 240, height: 190)
+                    if !parentLine.isEmpty {
+                        Text(parentLine)
+                            .font(.title3)
+                            .foregroundStyle(AppTheme.brown)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 28)
+                    }
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            ZStack {
+                AppTheme.paper
+                VStack(spacing: 18) {
+                    if canContinue {
+                        SnapZiWideButton(title: "再复习一个", systemName: "arrow.counterclockwise") {
+                            startAnother()
+                        }
+                        SnapZiWideButton(title: "今天先到这", systemName: "checkmark") {
+                            leave()
+                        }
+                    } else {
+                        SnapZiCircleButton(assetName: "IconCorrect", size: 112, accessibilityTitle: "完成") {
+                            leave()
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .padding(32)
+        .ignoresSafeArea()
     }
 
     private func startAnother() {

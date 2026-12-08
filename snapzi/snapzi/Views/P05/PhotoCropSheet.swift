@@ -46,7 +46,7 @@ struct PhotoCropSheet: View {
                     .font(.title2.bold())
                     .foregroundStyle(.white)
                     .frame(maxWidth: 280, minHeight: 56)
-                    .background(AppTheme.orange, in: RoundedRectangle(cornerRadius: 14))
+                    .background(AppTheme.button, in: RoundedRectangle(cornerRadius: 14))
                     .buttonStyle(RaisedPressButtonStyle())
                     .frame(maxWidth: .infinity)
             }
@@ -90,7 +90,7 @@ struct PhotoCropSheet: View {
         Circle()
             .fill(Color.white)
             .frame(width: 22, height: 22)
-            .overlay(Circle().stroke(AppTheme.orange, lineWidth: 3))
+            .overlay(Circle().stroke(AppTheme.button, lineWidth: 3))
             .frame(width: 44, height: 44)
             .contentShape(Rectangle())
     }

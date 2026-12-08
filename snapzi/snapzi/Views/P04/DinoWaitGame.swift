@@ -17,24 +17,9 @@ struct DinoWaitGame: View {
                 let rocks = obstacles(at: time, width: geo.size.width)
                 let dinoX = geo.size.width * 0.18
                 ZStack(alignment: .bottomLeading) {
-                    VStack(spacing: 14) {
-                        WaitSpinner(time: time)
-                        Text("正在变出一张照片")
-                            .font(.title.bold())
-                            .foregroundStyle(.white)
-                        if !hasJumped {
-                            Text("点一下，跳起来")
-                                .font(.title3.bold())
-                                .foregroundStyle(.white.opacity(0.9))
-                        }
-                        Spacer()
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    .padding(.top, 28)
-
                     Rectangle()
-                        .fill(Color.white.opacity(0.92))
-                        .frame(height: 10)
+                        .fill(Color.black.opacity(0.55))
+                        .frame(height: 4)
 
                     Ellipse()
                         .fill(Color.black.opacity(0.22))
@@ -115,32 +100,6 @@ private struct WaitObstacle: Identifiable {
     let x: CGFloat
 }
 
-private struct WaitSpinner: View {
-    var time: TimeInterval
-
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(Color.white)
-                .frame(width: 168, height: 168)
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(AppTheme.sky)
-                .frame(width: 144, height: 144)
-            ForEach(0..<3, id: \.self) { index in
-                Circle()
-                    .fill(AppTheme.orange)
-                    .frame(width: 22, height: 22)
-                    .offset(y: -28)
-                    .rotationEffect(.degrees(time * 80 + Double(index) * 120))
-            }
-            Circle()
-                .fill(Color.white)
-                .frame(width: 42, height: 42)
-                .scaleEffect(1 + 0.08 * sin(time * 3))
-        }
-    }
-}
-
 private struct WaitDino: View {
     var time: TimeInterval
     var stumble: CGFloat
@@ -196,14 +155,14 @@ private struct WaitRock: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             Capsule()
-                .fill(AppTheme.sky)
+                .fill(Color.black.opacity(0.55))
                 .frame(width: 16, height: 46)
                 .offset(x: -12)
             Capsule()
-                .fill(Color.white)
+                .fill(Color.black.opacity(0.72))
                 .frame(width: 20, height: 62)
             Capsule()
-                .fill(AppTheme.sky)
+                .fill(Color.black.opacity(0.55))
                 .frame(width: 14, height: 36)
                 .offset(x: 12)
         }

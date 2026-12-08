@@ -39,8 +39,6 @@ struct RootNavigationView: View {
                         SegmentCelebrationView(path: $path, character: char, finishedSegment: segment)
                     case .characterLibrary:
                         CharacterLibraryView(path: $path)
-                    case .photoLibrary:
-                        PhotoLibraryView(path: $path)
                     case .reviewOffer:
                         ReviewOfferView(path: $path)
                     case let .reviewNotYet(date):

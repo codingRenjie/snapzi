@@ -99,20 +99,6 @@ struct CharacterHubView: View {
                             .padding(.trailing, trailingInset)
                     }
 
-                    if deleteMarkedPath == nil {
-                        SnapZiCircleButton(
-                            systemName: "face.smiling",
-                            size: 72,
-                            color: AppTheme.hubOrange,
-                            raised: true,
-                            iconScale: 0.46,
-                            accessibilityTitle: "徽章"
-                        ) {
-                            path.append(SnapZiRoute.characterLibrary)
-                        }
-                        .padding(.top, topInset + 6)
-                        .padding(.trailing, trailingInset + 8)
-                    }
                 }
             }
             .ignoresSafeArea()
@@ -136,7 +122,7 @@ struct CharacterHubView: View {
             }
         } message: {
             if let photoPendingDelete {
-                Text("「\(photoPendingDelete.wordPhrase)」将从本字和照片库中移除，无法恢复。")
+                Text("「\(photoPendingDelete.wordPhrase)」将从本字中移除，无法恢复。")
             }
         }
         .onAppear {
@@ -152,28 +138,20 @@ struct CharacterHubView: View {
         }
     }
 
-    /// 右侧功能列只有返回、拍照、练习。三颗垂直居中，边距相等，拍照最大。
+    /// 右侧一列：已学、首页、拍照、练习。拍照最大。
     private func actionRail(record: LearnedCharacter?) -> some View {
-        VStack(spacing: 32) {
-            SnapZiCircleButton(
-                systemName: "arrow.left",
-                size: 78,
-                color: AppTheme.hubOrange,
-                raised: true,
-                iconScale: 0.42,
-                accessibilityTitle: "返回"
-            ) {
-                path.removeLast()
+        VStack(spacing: 22) {
+            if deleteMarkedPath == nil {
+                SnapZiCircleButton(assetName: "IconLibrary", size: 72, accessibilityTitle: "已学") {
+                    path.append(SnapZiRoute.characterLibrary)
+                }
             }
 
-            SnapZiCircleButton(
-                systemName: "camera.fill",
-                size: 132,
-                color: AppTheme.hubOrange,
-                raised: true,
-                iconScale: 0.44,
-                accessibilityTitle: "拍照"
-            ) {
+            SnapZiCircleButton(assetName: "IconHome", size: 78, accessibilityTitle: "首页") {
+                path = NavigationPath()
+            }
+
+            SnapZiCircleButton(assetName: "IconCamera", size: 112, accessibilityTitle: "拍照") {
                 path.append(SnapZiRoute.camera(character))
             }
 

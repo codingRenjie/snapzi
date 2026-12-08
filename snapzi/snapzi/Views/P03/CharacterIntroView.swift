@@ -24,26 +24,34 @@ struct CharacterIntroView: View {
     }
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            AppTheme.sky.ignoresSafeArea()
+        HStack(spacing: 0) {
+            ZStack(alignment: .topLeading) {
+                AppTheme.mascot
+                VStack(spacing: 28) {
+                    characterMark
+                    PaipaiSlot(pose: "chin")
+                        .frame(width: 220, height: 180)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                SnapZiCircleButton(assetName: "IconBack", size: 72, accessibilityTitle: "返回") {
+                    SpeechService.shared.stop(screen: .intro)
+                    path.removeLast()
+                }
+                .padding(.top, 20)
+                .padding(.leading, 24)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            VStack(spacing: 36) {
-                characterMark
+            ZStack {
+                AppTheme.paper
                 if showPhotos {
                     photoRow
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.horizontal, 32)
-
-            SnapZiCircleButton(systemName: "arrow.left", size: 72, accessibilityTitle: "返回") {
-                SpeechService.shared.stop(screen: .intro)
-                path.removeLast()
-            }
-            .padding(.top, 12)
-            .padding(.leading, 24)
         }
+        .ignoresSafeArea()
         .navigationBarHidden(true)
         .task { await runTour() }
         .onDisappear {
@@ -56,7 +64,7 @@ struct CharacterIntroView: View {
             SpeechService.shared.speak(character, screen: .intro)
         } label: {
             Text(character)
-                .font(.system(size: 200, weight: .black))
+                .font(.system(size: 148, weight: .black))
                 .foregroundStyle(.black)
                 .frame(minWidth: 200, minHeight: 200)
         }
@@ -67,15 +75,16 @@ struct CharacterIntroView: View {
 
     private var photoRow: some View {
         GeometryReader { geo in
-            let side = tileSide(in: geo.size.width, count: chosen.count)
-            HStack(alignment: .top, spacing: 26) {
+            let side = tileSide(in: min(geo.size.width, geo.size.height))
+            let columns = [GridItem(.fixed(side), spacing: 28), GridItem(.fixed(side), spacing: 28)]
+            LazyVGrid(columns: columns, spacing: 24) {
                 ForEach(Array(chosen.enumerated()), id: \.element.persistentModelID) { index, photo in
                     photoCard(photo, index: index, side: side)
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .center)
         }
-        .frame(height: 280)
+        .padding(28)
     }
 
     private func photoCard(_ photo: CapturedWordPhoto, index: Int, side: CGFloat) -> some View {
@@ -118,11 +127,8 @@ struct CharacterIntroView: View {
         .animation(.easeInOut(duration: 0.16), value: emphasized)
     }
 
-    private func tileSide(in width: CGFloat, count: Int) -> CGFloat {
-        let slots = CGFloat(max(count, 1))
-        let gaps = 26 * (slots - 1)
-        let available = width - gaps
-        return min(176, max(96, available / slots - 20))
+    private func tileSide(in span: CGFloat) -> CGFloat {
+        min(200, max(120, (span - 120) / 2))
     }
 
     private func runTour() async {

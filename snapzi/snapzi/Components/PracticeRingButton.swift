@@ -36,11 +36,14 @@ struct PracticeRingButton: View {
                 }
 
                 Circle()
-                    .fill(enabled ? AppTheme.hubOrange : AppTheme.hubRing)
+                    .fill(enabled ? AppTheme.button : AppTheme.hubRing)
                     .frame(width: centerDiameter, height: centerDiameter)
-                Image(systemName: "pencil")
-                    .font(.system(size: 30, weight: .bold))
-                    .foregroundStyle(enabled ? .white : Color.white.opacity(0.85))
+                Image("IconPractice")
+                    .resizable()
+                    .scaledToFit()
+                    .padding(18)
+                    .frame(width: centerDiameter, height: centerDiameter)
+                    .opacity(enabled ? 1 : 0.85)
             }
             .frame(width: ringDiameter, height: ringDiameter)
         }
@@ -70,7 +73,7 @@ private struct PracticeRingArcs: View {
         return Circle()
             .trim(from: start, to: start + span)
             .stroke(
-                filled ? AppTheme.hubOrange : AppTheme.hubRing,
+                filled ? AppTheme.button : AppTheme.hubRing,
                 style: StrokeStyle(lineWidth: 12, lineCap: .round)
             )
             .rotationEffect(.degrees(-90))

@@ -23,7 +23,7 @@ struct PhotoWordLinkView: View {
         let hasChoices = !spoken.isEmpty || !pickerOptions.isEmpty
 
         ZStack {
-            AppTheme.sky.ignoresSafeArea()
+            AppTheme.paper.ignoresSafeArea()
             HStack(spacing: 20) {
                 ScrollView {
                     VStack(spacing: 10) {
@@ -46,9 +46,6 @@ struct PhotoWordLinkView: View {
                     let layout = typingLayout(height: geo.size.height, hasChips: hasChoices)
                     VStack(spacing: 12) {
                         linkedPreview(side: layout.photo)
-                        Text("选推荐词或自己输入")
-                            .font(.headline)
-                            .foregroundStyle(.black)
                         if layout.showChips {
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 12) {
@@ -75,11 +72,11 @@ struct PhotoWordLinkView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                VStack(spacing: 32) {
-                    SnapZiCircleButton(systemName: "arrow.left", size: 78, accessibilityTitle: "返回") {
+                VStack(spacing: 28) {
+                    SnapZiCircleButton(assetName: "IconBack", size: 84, accessibilityTitle: "返回") {
                         path.removeLast()
                     }
-                    SnapZiCircleButton(systemName: "checkmark", size: 132, accessibilityTitle: "确认") {
+                    SnapZiCircleButton(assetName: "IconCorrect", size: 112, accessibilityTitle: "确认") {
                         saveLinkedPhoto()
                     }
                 }
@@ -122,15 +119,12 @@ struct PhotoWordLinkView: View {
                 .padding(.horizontal, 18)
                 .padding(.vertical, 12)
                 .background(
-                    RoundedRectangle(cornerRadius: 14)
-                        .fill(selected ? AppTheme.orange.opacity(0.35) : Color.white)
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(selected ? AppTheme.hanzi : Color.white)
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 14)
-                        .strokeBorder(
-                            selected || fromSentence ? AppTheme.orange : Color.black.opacity(0.12),
-                            lineWidth: selected || fromSentence ? 2.5 : 1
-                        )
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(AppTheme.hanzi, lineWidth: selected || fromSentence ? 3 : 2)
                 )
         }
         .buttonStyle(.plain)
@@ -190,7 +184,7 @@ struct PhotoWordLinkView: View {
 
     /// 键盘升起后，照片让出位置，输入框留在键盘上方。
     private func typingLayout(height: CGFloat, hasChips: Bool) -> (photo: CGFloat, showChips: Bool) {
-        let label: CGFloat = 28
+        let label: CGFloat = 0
         let field: CGFloat = 72
         let chips: CGFloat = 64
         let spacing: CGFloat = 12
@@ -212,19 +206,24 @@ struct PhotoWordLinkView: View {
     }
 
     private var customWordField: some View {
-        TextField(
-            "",
-            text: $customWord,
-            prompt: Text("自己输入，如：玻璃门").foregroundStyle(.white.opacity(0.85))
-        )
-        .focused($customWordFocused)
-        .font(.title.bold())
-        .foregroundStyle(.white)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 16)
-        .frame(maxWidth: 520, minHeight: 64)
-        .background(AppTheme.orange, in: RoundedRectangle(cornerRadius: 14))
-        .contentShape(RoundedRectangle(cornerRadius: 14))
+        HStack(spacing: 10) {
+            Image("IconInput")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 28, height: 28)
+            TextField(
+                "",
+                text: $customWord,
+                prompt: Text("自己输入").foregroundStyle(.white.opacity(0.85))
+            )
+            .focused($customWordFocused)
+            .font(.title2.bold())
+            .foregroundStyle(.white)
+        }
+        .padding(.horizontal, 18)
+        .frame(maxWidth: 420, minHeight: 64)
+        .background(AppTheme.button, in: Capsule())
+        .contentShape(Capsule())
         .onTapGesture {
             FeedbackSound.shared.playTap()
             customWordFocused = true

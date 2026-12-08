@@ -10,7 +10,7 @@ struct PhotoConfirmPageView: View {
 
     var body: some View {
         ZStack {
-            AppTheme.sky.ignoresSafeArea()
+            AppTheme.paper.ignoresSafeArea()
             HStack {
                 if let image = captureStore.squareImage {
                     Image(uiImage: image)
@@ -20,26 +20,21 @@ struct PhotoConfirmPageView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 16))
                         .padding(32)
                 }
-                VStack(spacing: 32) {
-                    VStack(spacing: 8) {
-                        SnapZiCircleButton(
-                            systemName: captureStore.imageIsGenerated ? "sparkles" : "arrow.counterclockwise",
-                            size: 78,
-                            accessibilityTitle: captureStore.imageIsGenerated ? "再生成" : "重拍"
-                        ) {
-                            if captureStore.imageIsGenerated {
-                                captureStore.reopenAIGenerate = true
-                            }
-                            path.removeLast()
+                VStack(spacing: 28) {
+                    SnapZiCircleButton(
+                        assetName: "IconAgain",
+                        size: 84,
+                        accessibilityTitle: captureStore.imageIsGenerated ? "再生成" : "重拍"
+                    ) {
+                        if captureStore.imageIsGenerated {
+                            captureStore.reopenAIGenerate = true
                         }
-                        Text(captureStore.imageIsGenerated ? "再生成" : "重拍")
-                            .font(.caption.bold())
-                            .foregroundStyle(.black)
+                        path.removeLast()
                     }
-                    SnapZiCircleButton(systemName: "checkmark", size: 132, accessibilityTitle: "确认") {
+                    SnapZiCircleButton(assetName: "IconCorrect", size: 112, accessibilityTitle: "确认") {
                         path.append(SnapZiRoute.photoWordLink(character))
                     }
-                    SnapZiCircleButton(systemName: "crop", size: 78, accessibilityTitle: "裁剪") {
+                    SnapZiCircleButton(assetName: "IconCut", size: 84, accessibilityTitle: "裁剪") {
                         guard captureStore.sourceImage ?? captureStore.squareImage != nil else { return }
                         showCropper = true
                     }

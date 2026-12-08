@@ -87,14 +87,14 @@ struct Segment2PracticeFlow: View {
             rememberPlace()
             if case .hearCharacter = session.current {
                 feedback = .released
-                await SpeechService.shared.flushOutput()
-                guard session.current != nil else { return }
+                guard await SpeechService.shared.flushOutput() else { return }
+                guard !Task.isCancelled, session.current != nil else { return }
                 SpeechService.shared.speak(character, screen: .segment2)
                 return
             }
             guard feedback == nil, session.current != nil else { return }
-            await SpeechService.shared.flushOutput()
-            guard feedback == nil, session.current != nil else { return }
+            guard await SpeechService.shared.flushOutput() else { return }
+            guard !Task.isCancelled, feedback == nil, session.current != nil else { return }
             speakSegment2Prompt(for: session.current)
         }
         .onDisappear {
@@ -262,7 +262,7 @@ private struct HearCharacterView: View {
                     .font(.system(size: 28, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(width: 132, height: 56)
-                    .background(AppTheme.orange, in: Capsule())
+                    .background(AppTheme.button, in: Capsule())
             }
             .buttonStyle(RaisedPressButtonStyle())
             .accessibilityLabel("读音")
@@ -318,7 +318,7 @@ private struct ListenPickPhotoView: View {
                         .font(.system(size: 64, weight: .bold))
                         .foregroundStyle(.white)
                         .frame(width: 300, height: 132)
-                        .background(AppTheme.orange, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+                        .background(AppTheme.button, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
                         .padding(10)
                         .background(Color.white, in: RoundedRectangle(cornerRadius: 36, style: .continuous))
                 }
@@ -359,25 +359,27 @@ private struct ListenPickPhotoView: View {
 
     @ViewBuilder
     private func choiceFace(path: String) -> some View {
-        if feedback == .correct, path == correctPath {
-            markFace(systemName: "checkmark", color: .green)
-        } else if feedback == .wrong, path == pickedPath {
-            markFace(systemName: "xmark", color: .red)
-        } else if let ui = PhotoStorage.load(relativePath: path) {
-            Image(uiImage: ui)
-                .resizable()
-                .scaledToFill()
-        } else {
-            AppTheme.card
-        }
-    }
-
-    private func markFace(systemName: String, color: Color) -> some View {
         ZStack {
-            color
-            Image(systemName: systemName)
-                .font(.system(size: 72, weight: .bold))
-                .foregroundStyle(.white)
+            if let ui = PhotoStorage.load(relativePath: path) {
+                Image(uiImage: ui)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                AppTheme.card
+            }
+            if feedback == .correct, path == correctPath {
+                Color.green.opacity(0.45)
+                Image(systemName: "checkmark")
+                    .font(.system(size: 72, weight: .bold))
+                    .foregroundStyle(.white)
+            } else if feedback == .wrong, path == pickedPath {
+                Color.red.opacity(0.45)
+                Image(systemName: "xmark")
+                    .font(.system(size: 72, weight: .bold))
+                    .foregroundStyle(.white)
+            } else if feedback == .wrong, path == correctPath {
+                Color.green.opacity(0.45)
+            }
         }
     }
 
@@ -852,7 +854,7 @@ private struct ThreePickCharView: View {
                 .font(.system(size: 28, weight: .bold))
                 .foregroundStyle(.white)
                 .frame(width: width, height: 56)
-                .background(AppTheme.orange, in: Capsule())
+                .background(AppTheme.button, in: Capsule())
         }
         .buttonStyle(RaisedPressButtonStyle())
         .accessibilityLabel("读音")
@@ -860,11 +862,12 @@ private struct ThreePickCharView: View {
 
     private func charFace(_ char: String, side: CGFloat) -> some View {
         let showCorrect = feedback == .correct && char == character
+        let showCorrectHint = feedback == .wrong && char == character
         let showWrong = feedback == .wrong && char == picked
         let mark = side * 0.44
         return ZStack {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(showCorrect ? Color.green : (showWrong ? Color.red : Color.white))
+                .fill(showCorrect || showCorrectHint ? Color.green : (showWrong ? Color.red : Color.white))
             if showCorrect {
                 Image(systemName: "checkmark")
                     .font(.system(size: mark, weight: .bold))
@@ -876,7 +879,7 @@ private struct ThreePickCharView: View {
             } else {
                 Text(char)
                     .font(.system(size: mark, weight: .bold))
-                    .foregroundStyle(.black)
+                    .foregroundStyle(showCorrectHint ? Color.white : Color.black)
             }
         }
         .frame(width: side, height: side)
@@ -944,7 +947,7 @@ private struct ReadCharacterView: View {
                 .font(.system(size: 28, weight: .bold))
                 .foregroundStyle(.white)
                 .frame(width: 132, height: 56)
-                .background(locked ? Color.gray.opacity(0.4) : AppTheme.orange, in: Capsule())
+                .background(locked ? Color.gray.opacity(0.4) : AppTheme.button, in: Capsule())
         }
         .buttonStyle(RaisedPressButtonStyle())
         .disabled(locked)
