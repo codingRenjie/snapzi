@@ -12,6 +12,7 @@ struct AIImagePromptView: View {
     @State private var listenGeneration = 0
     @State private var generateGeneration = 0
     @State private var keyboardOverlap: CGFloat = 0
+    @FocusState private var promptFocused: Bool
 
     var body: some View {
         Group {
@@ -27,65 +28,95 @@ struct AIImagePromptView: View {
     }
 
     private var promptPage: some View {
-        HStack(spacing: 0) {
-            ZStack(alignment: .bottomLeading) {
-                AppTheme.mascot
-                VStack(alignment: .leading, spacing: 18) {
+        GeometryReader { geo in
+            let scale = SnapZiCanvas.scale(for: geo.size.width)
+            let button = SnapZiCanvas.SideRail.diameter * scale
+            let keyboardUp = keyboardOverlap > 0
+            let topPad = (keyboardUp ? 16 : 100) * scale
+            let titleGap = (keyboardUp ? 12 : 42) * scale
+            let buttonGap = (keyboardUp ? 12 : 31) * scale
+            let buttonRow = SnapZiCanvas.Pill.height * scale
+            let reserved = topPad + 48 * scale + titleGap + buttonGap + buttonRow + (notice == nil ? 0 : 36 * scale)
+            let fieldHeight = keyboardUp
+                ? max(44 * scale, geo.size.height - keyboardOverlap - reserved - 12 * scale)
+                : 292 * scale
+            ZStack(alignment: .topLeading) {
+                AppTheme.paper
+                    .contentShape(Rectangle())
+                    .onTapGesture { promptFocused = false }
+                VStack(alignment: .leading, spacing: 0) {
+                    Color.clear.frame(height: topPad)
                     Text("描述想要的图片...")
-                        .font(.system(size: 34, weight: .black))
-                        .foregroundStyle(.black)
+                        .font(.system(size: 40 * scale, weight: .bold))
+                        .foregroundStyle(Color(red: 96.0 / 255, green: 81.0 / 255, blue: 67.0 / 255))
+                        .onTapGesture { promptFocused = false }
+                    Color.clear.frame(height: titleGap)
                     TextEditor(text: $prompt)
-                        .font(.title3)
+                        .font(.system(size: 28 * scale))
                         .foregroundStyle(.black)
                         .scrollContentBackground(.hidden)
-                        .padding(12)
-                        .frame(minHeight: 150, maxHeight: 220)
-                        .background(Color.white, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .padding(16 * scale)
+                        .frame(width: 786 * scale, height: fieldHeight)
+                        .background(Color.white, in: RoundedRectangle(cornerRadius: 20 * scale, style: .continuous))
+                        .focused($promptFocused)
                     if let notice {
                         Text(notice)
-                            .font(.title3.bold())
+                            .font(.system(size: 22 * scale, weight: .bold))
                             .foregroundStyle(.black)
                             .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 8 * scale)
                     }
-                    HStack(spacing: 16) {
+                    Color.clear.frame(height: buttonGap)
+                    HStack(spacing: 57 * scale) {
                         SnapZiPillButton(
                             title: listening ? "说完了" : "语音",
                             assetName: listening ? "IconVoice" : "IconMic",
-                            color: listening ? AppTheme.orangeDark : AppTheme.button
+                            color: listening ? AppTheme.orangeDark : AppTheme.button,
+                            width: SnapZiCanvas.Pill.width * scale,
+                            height: SnapZiCanvas.Pill.height * scale,
+                            iconSide: SnapZiCanvas.Pill.icon * scale,
+                            fontSize: SnapZiCanvas.Pill.font * scale
                         ) {
                             toggleVoice()
                         }
-                        SnapZiPillButton(title: "生成", assetName: "IconSparkles", disabled: !canGenerate) {
+                        SnapZiPillButton(
+                            title: "生成",
+                            assetName: "IconSparkles",
+                            disabled: !canGenerate,
+                            width: SnapZiCanvas.Pill.width * scale,
+                            height: SnapZiCanvas.Pill.height * scale,
+                            iconSide: SnapZiCanvas.Pill.icon * scale,
+                            fontSize: SnapZiCanvas.Pill.font * scale
+                        ) {
                             generate()
                         }
                     }
-                    Spacer(minLength: 0)
                 }
-                .padding(32)
+                .padding(.leading, 80 * scale)
                 .padding(.bottom, keyboardOverlap)
-                PaipaiSlot(pose: "loading")
-                    .frame(width: 150, height: 120)
-                    .padding(.leading, 20)
-                    .padding(.bottom, 16)
-                    .opacity(keyboardOverlap > 0 ? 0 : 1)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            ZStack {
-                AppTheme.paper
-                VStack(spacing: 28) {
-                    SnapZiCircleButton(assetName: "IconWrong", size: 84, accessibilityTitle: "取消") {
+                VStack(spacing: 55 * scale) {
+                    SnapZiCircleButton(assetName: "IconWrong", size: button, accessibilityTitle: "取消") {
                         stopVoice()
                         onHub()
                     }
-                    SnapZiCircleButton(assetName: "IconCamera", size: 84, accessibilityTitle: "拍照") {
+                    SnapZiCircleButton(assetName: "IconCamera", size: button, iconInset: 0.15, accessibilityTitle: "拍照") {
                         stopVoice()
                         onClose()
                     }
-                    SnapZiCircleButton(assetName: "IconSparkles", size: 84, disabled: true, accessibilityTitle: "生成") {}
+                    SnapZiCircleButton(
+                        assetName: "IconSparkles",
+                        size: button,
+                        color: Color(white: 0.74),
+                        accessibilityTitle: "生成",
+                        playsTap: false
+                    ) {}
+                    .allowsHitTesting(false)
                 }
+                .padding(.top, 134 * scale)
+                .padding(.trailing, 69 * scale)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             }
-            .frame(width: 168)
         }
         .ignoresSafeArea()
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
@@ -105,38 +136,53 @@ struct AIImagePromptView: View {
     }
 
     private var waitPage: some View {
-        VStack(spacing: 0) {
-            ZStack {
+        GeometryReader { geo in
+            let scale = SnapZiCanvas.scale(for: geo.size.width)
+            let cardShape = RoundedRectangle(cornerRadius: 20 * scale, style: .continuous)
+            ZStack(alignment: .topLeading) {
                 AppTheme.paper
-                VStack(spacing: 16) {
-                    Text("拍拍正在努力画图...")
-                        .font(.system(size: 32, weight: .black))
-                        .foregroundStyle(.black)
-                    PaipaiSlot(pose: "stumble")
-                        .frame(width: 220, height: 160)
-                    Text("跟小恐龙玩一会吧")
-                        .font(.title2.bold())
-                        .foregroundStyle(.black)
+
+                Circle()
+                    .fill(AppTheme.mascot)
+                    .frame(width: 232 * scale, height: 232 * scale)
+                    .offset(x: (518 - 116) * scale, y: (305 - 116) * scale)
+
+                Ellipse()
+                    .fill(Color.black.opacity(0.10))
+                    .frame(width: 108 * scale, height: 12 * scale)
+                    .offset(x: 560 * scale, y: 424 * scale)
+
+                PaipaiSlot(pose: "stumble")
+                    .frame(width: 240 * scale, height: 236 * scale)
+                    .offset(x: 508 * scale, y: 198 * scale)
+
+                Text("拍拍正在努力画图...")
+                    .font(.system(size: 30 * scale, weight: .bold))
+                    .foregroundStyle(Color(red: 96.0 / 255, green: 81.0 / 255, blue: 67.0 / 255))
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 88 * scale)
+
+                VStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    DinoWaitGame()
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 261 * scale)
+                        .background(Color(red: 246.0 / 255, green: 246.0 / 255, blue: 246.0 / 255), in: cardShape)
+                        .clipShape(cardShape)
+                        .overlay(cardShape.strokeBorder(Color(red: 244.0 / 255, green: 202.0 / 255, blue: 90.0 / 255), lineWidth: 3 * scale))
+                        .padding(.leading, 20 * scale)
+                        .padding(.trailing, 21 * scale)
+                        .padding(.bottom, 29 * scale)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(width: geo.size.width, height: geo.size.height)
             .overlay(alignment: .topLeading) {
-                SnapZiCircleButton(assetName: "IconBack", size: 72, accessibilityTitle: "返回") {
+                SnapZiCircleButton(assetName: "IconBack", size: 100 * scale, accessibilityTitle: "返回") {
                     cancelGenerate()
                 }
-                .padding(.top, 20)
-                .padding(.leading, 24)
+                .padding(.top, 26 * scale)
+                .padding(.leading, 33 * scale)
             }
-
-            ZStack {
-                AppTheme.mascot
-                DinoWaitGame()
-                    .background(Color.white, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-                    .padding(.horizontal, 28)
-                    .padding(.vertical, 16)
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: 250)
         }
         .ignoresSafeArea()
     }
@@ -146,6 +192,7 @@ struct AIImagePromptView: View {
     }
 
     private func toggleVoice() {
+        promptFocused = false
         if listening {
             stopVoice()
             return
@@ -195,6 +242,7 @@ struct AIImagePromptView: View {
     }
 
     private func generate() {
+        promptFocused = false
         let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         stopVoice()

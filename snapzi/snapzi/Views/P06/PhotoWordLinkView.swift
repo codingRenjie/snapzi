@@ -9,7 +9,6 @@ struct PhotoWordLinkView: View {
 
     @State private var pickerWord: String = ""
     @State private var customWord: String = ""
-    @State private var previewPath: String?
     @State private var keyboardOverlap: CGFloat = 0
     @FocusState private var customWordFocused: Bool
 
@@ -20,73 +19,87 @@ struct PhotoWordLinkView: View {
             : captureStore.suggestedWords
         let spoken = spokenChoices()
         let pickerOptions = pickerOptions(from: suggested).filter { !spoken.contains($0) }
-        let hasChoices = !spoken.isEmpty || !pickerOptions.isEmpty
 
-        ZStack {
-            AppTheme.paper.ignoresSafeArea()
-            HStack(spacing: 20) {
-                ScrollView {
-                    VStack(spacing: 10) {
-                        ForEach(saved, id: \.relativePath) { photo in
-                            Button {
-                                FeedbackSound.shared.playTap()
-                                previewPath = photo.relativePath
-                                pickerWord = photo.wordPhrase
-                                customWord = ""
-                            } label: {
-                                PhotoTile(relativePath: photo.relativePath, label: photo.wordPhrase)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-                .frame(width: 160)
+        GeometryReader { geo in
+            let scale = SnapZiCanvas.scale(for: geo.size.width)
+            let keyboardUp = keyboardOverlap > 0
+            let photoSide: CGFloat = 459
+            let photoTop: CGFloat = 48
+            let button = SnapZiCanvas.SideRail.diameter
+            let buttonColumn = button * 2 + SnapZiCanvas.SideRail.gap
+            let keyboardTop = geo.size.height - keyboardOverlap
+            let buttonTop = keyboardUp
+                ? min(SnapZiCanvas.SideRail.top, max(16, (keyboardTop - 12) / scale - buttonColumn))
+                : SnapZiCanvas.SideRail.top
+            let photoHeight = keyboardUp
+                ? min(photoSide, max(96, (keyboardTop - 12) / scale - photoTop - 16 - SnapZiCanvas.Pill.height))
+                : photoSide
 
-                GeometryReader { geo in
-                    let layout = typingLayout(height: geo.size.height, hasChips: hasChoices)
-                    VStack(spacing: 12) {
-                        linkedPreview(side: layout.photo)
-                        if layout.showChips {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 12) {
-                                    if !spoken.isEmpty {
-                                        Text("刚说的")
-                                            .font(.subheadline.bold())
-                                            .foregroundStyle(.black)
-                                        ForEach(spoken, id: \.self) { word in
-                                            wordChip(word, fromSentence: true)
+            ZStack(alignment: .topLeading) {
+                AppTheme.paper
+                    .contentShape(Rectangle())
+                    .onTapGesture { customWordFocused = false }
+
+                HStack(alignment: .top, spacing: 40 * scale) {
+                    Group {
+                        if saved.isEmpty {
+                            Color.clear
+                        } else {
+                            ScrollView(showsIndicators: false) {
+                                VStack(spacing: 8 * scale) {
+                                    ForEach(saved, id: \.relativePath) { photo in
+                                        Button {
+                                            FeedbackSound.shared.playTap()
+                                            customWordFocused = false
+                                            pickerWord = photo.wordPhrase
+                                            customWord = ""
+                                        } label: {
+                                            thumbnail(photo.relativePath, scale: scale)
                                         }
-                                    }
-                                    ForEach(pickerOptions, id: \.self) { word in
-                                        wordChip(word)
+                                        .buttonStyle(.plain)
                                     }
                                 }
-                                .padding(.horizontal, 4)
-                                .padding(.vertical, 6)
                             }
-                            .frame(maxWidth: 520)
                         }
-                        customWordField
                     }
-                    .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(width: 128 * scale)
 
-                VStack(spacing: 28) {
-                    SnapZiCircleButton(assetName: "IconBack", size: 84, accessibilityTitle: "返回") {
+                    VStack(spacing: 16 * scale) {
+                        linkedPreview(side: photoSide * scale, height: photoHeight * scale)
+                            .onTapGesture { customWordFocused = false }
+                        if !keyboardUp {
+                            wordChoices(spoken: spoken, options: pickerOptions, scale: scale)
+                        }
+                        customWordField(scale: scale)
+                    }
+                    .frame(width: photoSide * scale)
+
+                    Spacer(minLength: 0)
+                }
+                .padding(.leading, 56 * scale)
+                .padding(.top, photoTop * scale)
+            }
+            .overlay(alignment: .topTrailing) {
+                VStack(spacing: SnapZiCanvas.SideRail.gap * scale) {
+                    SnapZiCircleButton(assetName: "IconBack", size: button * scale, accessibilityTitle: "返回") {
+                        customWordFocused = false
                         path.removeLast()
                     }
-                    SnapZiCircleButton(assetName: "IconCorrect", size: 112, accessibilityTitle: "确认") {
+                    SnapZiCircleButton(
+                        assetName: "IconCorrect",
+                        size: button * scale,
+                        disabled: resolvedWordPhrase.isEmpty,
+                        accessibilityTitle: "确认"
+                    ) {
+                        customWordFocused = false
                         saveLinkedPhoto()
                     }
                 }
-                .frame(maxHeight: .infinity)
-                .padding(.trailing, 36)
+                .padding(.trailing, SnapZiCanvas.SideRail.buttonTrailing * scale)
+                .offset(y: buttonTop * scale)
             }
-            .padding(24)
-            .padding(.bottom, keyboardOverlap)
         }
-        .ignoresSafeArea(.keyboard, edges: .bottom)
+        .ignoresSafeArea()
         .navigationBarHidden(true)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
             guard
@@ -100,31 +113,59 @@ struct PhotoWordLinkView: View {
         }
         .onAppear {
             KeyboardWarmup.prewarmIfNeeded()
-            if pickerWord.isEmpty {
-                pickerWord = pickerOptions.first ?? ""
+        }
+    }
+
+    private func thumbnail(_ path: String, scale: CGFloat) -> some View {
+        Group {
+            if let ui = PhotoStorage.load(relativePath: path) {
+                Image(uiImage: ui)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 128 * scale, height: 128 * scale)
+                    .clipShape(RoundedRectangle(cornerRadius: 16 * scale, style: .continuous))
             }
         }
     }
 
-    private func wordChip(_ word: String, fromSentence: Bool = false) -> some View {
+    private func wordChoices(spoken: [String], options: [String], scale: CGFloat) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 12 * scale) {
+                Spacer(minLength: 0)
+                if !spoken.isEmpty {
+                    Text("刚说的")
+                        .font(.system(size: 22 * scale, weight: .bold))
+                        .foregroundStyle(.black)
+                    ForEach(spoken, id: \.self) { word in
+                        wordChip(word, scale: scale)
+                    }
+                }
+                ForEach(options, id: \.self) { word in
+                    wordChip(word, scale: scale)
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(minWidth: 459 * scale)
+        }
+    }
+
+    private func wordChip(_ word: String, scale: CGFloat) -> some View {
         let selected = customWord.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && pickerWord == word
         return Button {
             FeedbackSound.shared.playTap()
+            customWordFocused = false
             pickerWord = word
             customWord = ""
         } label: {
             Text(word)
-                .font(.title3.bold())
-                .foregroundStyle(.black)
-                .padding(.horizontal, 18)
-                .padding(.vertical, 12)
-                .background(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(selected ? AppTheme.hanzi : Color.white)
-                )
+                .font(.system(size: 28 * scale, weight: .bold))
+                .foregroundStyle(selected ? Color.white : Color.black)
+                .padding(.horizontal, 16 * scale)
+                .frame(height: 64 * scale)
+                .background(selected ? AppTheme.hanzi : Color.white, in: Capsule())
                 .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(AppTheme.hanzi, lineWidth: selected || fromSentence ? 3 : 2)
+                    Capsule()
+                        .strokeBorder(AppTheme.hanzi, lineWidth: selected ? 0 : 4 * scale)
                 )
         }
         .buttonStyle(.plain)
@@ -166,34 +207,14 @@ struct PhotoWordLinkView: View {
     }
 
     @ViewBuilder
-    private func linkedPreview(side: CGFloat) -> some View {
+    private func linkedPreview(side: CGFloat, height: CGFloat) -> some View {
         if let image = captureStore.squareImage {
             Image(uiImage: image)
                 .resizable()
                 .scaledToFill()
-                .frame(width: side, height: side)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
-        } else if let previewPath, let ui = PhotoStorage.load(relativePath: previewPath) {
-            Image(uiImage: ui)
-                .resizable()
-                .scaledToFill()
-                .frame(width: side, height: side)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .frame(width: side, height: height, alignment: .top)
+                .clipShape(RoundedRectangle(cornerRadius: min(side, height) * 50 / 459, style: .continuous))
         }
-    }
-
-    /// 键盘升起后，照片让出位置，输入框留在键盘上方。
-    private func typingLayout(height: CGFloat, hasChips: Bool) -> (photo: CGFloat, showChips: Bool) {
-        let label: CGFloat = 0
-        let field: CGFloat = 72
-        let chips: CGFloat = 64
-        let spacing: CGFloat = 12
-        let gaps = spacing * (hasChips ? 3 : 2)
-        let room = height - label - field - gaps
-        if hasChips, room - chips >= 150 {
-            return (min(360, room - chips), true)
-        }
-        return (min(360, max(96, room)), false)
     }
 
     private func keyboardOverlapHeight(for frame: CGRect) -> CGFloat {
@@ -205,27 +226,35 @@ struct PhotoWordLinkView: View {
         return max(0, screen.maxY - frame.minY)
     }
 
-    private var customWordField: some View {
-        HStack(spacing: 10) {
-            Image("IconInput")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 28, height: 28)
+    private func customWordField(scale: CGFloat) -> some View {
+        let height = SnapZiCanvas.Pill.height * scale
+        let icon = SnapZiCanvas.Pill.icon * scale
+        return ZStack {
+            Capsule().fill(AppTheme.button)
             TextField(
                 "",
                 text: $customWord,
-                prompt: Text("自己输入").foregroundStyle(.white.opacity(0.85))
+                prompt: Text("自己输入").foregroundStyle(.white.opacity(0.9))
             )
             .focused($customWordFocused)
-            .font(.title2.bold())
+            .font(.system(size: SnapZiCanvas.Pill.font * scale, weight: .bold))
             .foregroundStyle(.white)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, height / 2)
+            Image("IconInput")
+                .resizable()
+                .scaledToFit()
+                .frame(width: icon, height: icon)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, (height - icon) / 2)
+                .allowsHitTesting(false)
         }
-        .padding(.horizontal, 18)
-        .frame(maxWidth: 420, minHeight: 64)
-        .background(AppTheme.button, in: Capsule())
+        .frame(width: SnapZiCanvas.Pill.width * scale, height: height)
         .contentShape(Capsule())
         .onTapGesture {
-            FeedbackSound.shared.playTap()
+            if !customWordFocused {
+                FeedbackSound.shared.playTap()
+            }
             customWordFocused = true
         }
         .onChange(of: customWord) { _, newValue in

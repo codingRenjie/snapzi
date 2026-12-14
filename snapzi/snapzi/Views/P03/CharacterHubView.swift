@@ -147,11 +147,11 @@ struct CharacterHubView: View {
 
     /// 右侧一列：首页、拍照、练习。以拍照为中心收拢。学过是角上那颗小按钮，和这一列分开。
     private func actionRail(scale: CGFloat, record: LearnedCharacter?) -> some View {
-        let round = 136 * scale
-        let ring = 168 * scale
+        let round = SnapZiCanvas.SideRail.diameter * scale
+        let ring = SnapZiCanvas.SideRail.ring * scale
         // 练习环比圆按钮大，空隙按边缘算，两段一样长，拍照会看起来居中。
-        let gapAboveCamera = 32 * scale
-        let gapBelowCamera = 32 * scale
+        let gapAboveCamera = SnapZiCanvas.SideRail.gap * scale
+        let gapBelowCamera = SnapZiCanvas.SideRail.gap * scale
         let cornerBottom = (SnapZiCanvas.CornerButton.top + SnapZiCanvas.CornerButton.diameter) * scale
         return VStack(spacing: 0) {
             SnapZiCircleButton(assetName: "IconHome", size: round, accessibilityTitle: "首页") {
@@ -168,14 +168,14 @@ struct CharacterHubView: View {
                 segment3Done: record?.segment3Complete ?? false,
                 enabled: !photos.isEmpty,
                 ringDiameter: ring,
-                centerDiameter: 111 * scale
+                centerDiameter: SnapZiCanvas.SideRail.center * scale
             ) {
                 startPractice(record: record, photos: photos)
             }
         }
         .frame(width: ring)
-        .padding(.top, cornerBottom + 64 * scale)
-        .padding(.trailing, 102 * scale)
+        .padding(.top, cornerBottom + SnapZiCanvas.SideRail.belowCorner * scale)
+        .padding(.trailing, SnapZiCanvas.SideRail.columnTrailing * scale)
     }
 
     @ViewBuilder

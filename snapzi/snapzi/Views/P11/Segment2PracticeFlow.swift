@@ -22,6 +22,8 @@ struct Segment2PracticeFlow: View {
 
     @State private var session: Segment2Session
     @State private var feedback: Feedback?
+    /// 开口题正在收音，或拖字题已经可以拖。这两种才有单独的答题阶段。
+    @State private var answering = false
     /// 答错后点「下一题」重练同一题时递增，用于重建题目视图。
     @State private var questionAttempt = 0
     private let roundPaths: [String]
@@ -43,44 +45,47 @@ struct Segment2PracticeFlow: View {
         ))
     }
 
-    /// 判定后只留右上角下一题。看字听读音没有闯关，返回一直留着。
-    private var hidesBackAfterAnswer: Bool {
-        if case .hearCharacter = session.current { return false }
+    private var isHearOnly: Bool {
+        if case .hearCharacter = session.current { return true }
+        return false
+    }
+
+    /// 点选题和看字听读音只有出题。开口题收音中、拖字题开拖之后，返回收起。判完只留下一题。
+    private var showsBack: Bool {
+        if isHearOnly { return true }
+        if feedback != nil { return false }
+        if answering { return false }
         return session.current != nil
     }
 
+    private var showsNext: Bool {
+        if isHearOnly { return true }
+        return feedback != nil
+    }
+
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                if !hidesBackAfterAnswer || feedback == nil {
-                    SnapZiCircleButton(systemName: "arrow.left", size: 72, accessibilityTitle: "返回") {
-                        rememberPlace()
-                        PracticeReplay.cancel()
-                        SpeechService.shared.stop()
-                        path.removeLast()
-                    }
-                }
-                Spacer()
-                if feedback != nil {
-                    SnapZiCircleButton(
-                        systemName: "arrow.right",
-                        size: hidesBackAfterAnswer ? 72 : 78,
-                        accessibilityTitle: "下一题",
-                        playsTap: false
-                    ) {
-                        advance()
-                    }
+        GeometryReader { geo in
+            let scale = SnapZiCanvas.scale(for: geo.size.width)
+            VStack(spacing: 0) {
+                if let question = session.current {
+                    questionView(question)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            .padding(.horizontal, 24)
-
-            if let question = session.current {
-                questionView(question)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(AppTheme.sky.ignoresSafeArea())
+            .overlay(alignment: .topLeading) {
+                if showsBack {
+                    PracticeCornerButton.back(scale: scale) { leaveToHub() }
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if showsNext {
+                    PracticeCornerButton.next(scale: scale) { advance() }
+                }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(AppTheme.sky.ignoresSafeArea())
+        .ignoresSafeArea()
         .navigationBarHidden(true)
         .task(id: segment2PromptTaskID) {
             guard session.current != nil else { return }
@@ -112,9 +117,7 @@ struct Segment2PracticeFlow: View {
         switch question {
         case let .listenPickPhoto(word, _):
             SpeechService.shared.speak("哪一张图是\(word)？", screen: .segment2)
-        case .tapGlyph:
-            SpeechService.shared.speak("点一点\(character)", screen: .segment2)
-        case .rememberGlyph:
+        case .tapGlyph, .rememberGlyph:
             break
         case .threePhotosPickChar:
             SpeechService.shared.speak("这三张图同时包含了哪一个字？", screen: .segment2)
@@ -124,6 +127,14 @@ struct Segment2PracticeFlow: View {
         case .hearCharacter:
             SpeechService.shared.speak(character, screen: .segment2)
         }
+    }
+
+    private func leaveToHub() {
+        rememberPlace()
+        PracticeReplay.cancel()
+        SpeechService.shared.stop()
+        SpeechRecognitionService.shared.stopListening()
+        PracticeReplay.returnToHub(path: &path)
     }
 
     private func rememberPlace() {
@@ -154,13 +165,10 @@ struct Segment2PracticeFlow: View {
                 }
             }
             .id("listen-\(session.index)-\(questionAttempt)")
-        case let .tapGlyph(path, word):
-            GlyphTapView(character: character, path: path, word: word) { success in
-                feedback = success ? .correct : .released
-            }
-            .id("tap-\(session.index)-\(questionAttempt)")
+        case .tapGlyph:
+            EmptyView()
         case let .rememberGlyph(path, word):
-            RememberGlyphView(character: character, path: path, word: word) { success in
+            RememberGlyphView(character: character, path: path, word: word, onAnswering: { answering = $0 }) { success in
                 feedback = success ? .correct : .wrong
             }
             .id("remember-\(session.index)-\(questionAttempt)")
@@ -180,7 +188,7 @@ struct Segment2PracticeFlow: View {
             }
             .id("three-\(session.index)-\(questionAttempt)")
         case .readCharacter:
-            ReadCharacterView(character: character, feedback: feedback) { success in
+            ReadCharacterView(character: character, feedback: feedback, onAnswering: { answering = $0 }) { success in
                 feedback = success ? .correct : .released
             }
             .id("read-\(session.index)-\(questionAttempt)")
@@ -223,6 +231,7 @@ struct Segment2PracticeFlow: View {
         }
         let move = session.take(answer)
         self.feedback = nil
+        answering = false
         switch move {
         case .retry:
             questionAttempt += 1
@@ -243,31 +252,37 @@ struct Segment2PracticeFlow: View {
 private struct HearCharacterView: View {
     let character: String
 
-    private let tile: CGFloat = 268
-
     var body: some View {
-        VStack(spacing: 16) {
-            Text(character)
-                .font(.system(size: tile * 0.68, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(width: tile, height: tile)
-                .background(AppTheme.orange, in: RoundedRectangle(cornerRadius: 40, style: .continuous))
-                .padding(12)
-                .background(Color.white, in: RoundedRectangle(cornerRadius: 52, style: .continuous))
-
-            Button {
-                SpeechService.shared.speak(character, screen: .segment2)
-            } label: {
-                Image(systemName: "speaker.wave.2.fill")
-                    .font(.system(size: 28, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 132, height: 56)
-                    .background(AppTheme.button, in: Capsule())
+        GeometryReader { geo in
+            let scale = SnapZiCanvas.scale(for: geo.size.width)
+            VStack(spacing: 16 * scale) {
+                Text(character)
+                    .font(.system(size: 220 * scale, weight: .bold))
+                    .foregroundStyle(.black)
+                    .frame(width: 388 * scale, height: 388 * scale)
+                    .background(Color.white, in: RoundedRectangle(cornerRadius: 60 * scale, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 60 * scale, style: .continuous)
+                            .strokeBorder(AppTheme.hanzi, lineWidth: 12 * scale)
+                    }
+                Button {
+                    SpeechService.shared.speak(character, screen: .segment2)
+                } label: {
+                    Image("IconVoice")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 48 * scale, height: 40 * scale)
+                        .frame(width: 173 * scale, height: 73 * scale)
+                        .background(AppTheme.button, in: Capsule())
+                }
+                .buttonStyle(RaisedPressButtonStyle())
+                .accessibilityLabel("读音")
             }
-            .buttonStyle(RaisedPressButtonStyle())
-            .accessibilityLabel("读音")
+            .frame(width: 388 * scale)
+            .padding(.leading, 222 * scale)
+            .padding(.top, 146 * scale)
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -281,8 +296,6 @@ private struct ListenPickPhotoView: View {
 
     @State private var choices: [(String, String)]
     @State private var pickedPath: String?
-
-    private let tile: CGFloat = 168
 
     init(
         word: String,
@@ -309,57 +322,67 @@ private struct ListenPickPhotoView: View {
     private var prompt: String { "哪一张图是\(word)？" }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 56) {
-            VStack(spacing: 18) {
-                Button {
-                    SpeechService.shared.speak(prompt, screen: .segment2)
-                } label: {
-                    Image(systemName: "waveform")
-                        .font(.system(size: 64, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 300, height: 132)
-                        .background(AppTheme.button, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-                        .padding(10)
-                        .background(Color.white, in: RoundedRectangle(cornerRadius: 36, style: .continuous))
-                }
-                .buttonStyle(RaisedPressButtonStyle())
-                .accessibilityLabel("再听一遍")
-
-                if feedback == .correct {
-                    Text(word)
-                        .font(.system(size: 40, weight: .bold))
-                        .foregroundStyle(.black)
-                }
-            }
-
-            LazyVGrid(
-                columns: [GridItem(.fixed(tile), spacing: 18), GridItem(.fixed(tile), spacing: 18)],
-                spacing: 18
-            ) {
-                ForEach(choices, id: \.0) { path, _ in
-                    Button {
-                        guard feedback == nil else { return }
-                        SpeechService.shared.stop()
-                        pickedPath = path
-                        onAnswer(path == correctPath)
-                    } label: {
-                        choiceFace(path: path)
-                            .frame(width: tile - 16, height: tile - 16)
-                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                            .padding(6)
-                            .background(Color.white, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        GeometryReader { geo in
+            let scale = SnapZiCanvas.scale(for: geo.size.width)
+            HStack(alignment: .center, spacing: 161 * scale) {
+                listenButton(scale: scale)
+                VStack(spacing: 40 * scale) {
+                    HStack(spacing: 40 * scale) {
+                        photoButton(index: 0, scale: scale)
+                        photoButton(index: 1, scale: scale)
                     }
-                    .buttonStyle(.plain)
-                    .allowsHitTesting(feedback == nil)
+                    HStack(spacing: 40 * scale) {
+                        photoButton(index: 2, scale: scale)
+                        photoButton(index: 3, scale: scale)
+                    }
                 }
             }
+            .padding(.leading, 116 * scale)
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func listenButton(scale: CGFloat) -> some View {
+        Button {
+            SpeechService.shared.speak(prompt, screen: .segment2)
+        } label: {
+            Image("IconSound")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 210 * scale, height: 210 * scale)
+                .frame(width: 429 * scale, height: 190 * scale)
+                .background(
+                    AppTheme.button,
+                    in: RoundedRectangle(cornerRadius: 48 * scale, style: .continuous)
+                )
+        }
+        .buttonStyle(RaisedPressButtonStyle())
+        .accessibilityLabel("再听一遍")
     }
 
     @ViewBuilder
-    private func choiceFace(path: String) -> some View {
-        ZStack {
+    private func photoButton(index: Int, scale: CGFloat) -> some View {
+        if choices.indices.contains(index) {
+            let path = choices[index].0
+            Button {
+                guard feedback == nil else { return }
+                SpeechService.shared.stop()
+                pickedPath = path
+                onAnswer(path == correctPath)
+            } label: {
+                choiceFace(path: path, scale: scale)
+            }
+            .buttonStyle(.plain)
+            .allowsHitTesting(feedback == nil)
+        }
+    }
+
+    private func choiceFace(path: String, scale: CGFloat) -> some View {
+        let showCorrect = feedback == .correct && path == correctPath
+        let showWrong = feedback == .wrong && path == pickedPath && path != correctPath
+        let showCorrectPlain = feedback == .wrong && path == correctPath
+        let side = 206 * scale
+        return ZStack {
             if let ui = PhotoStorage.load(relativePath: path) {
                 Image(uiImage: ui)
                     .resizable()
@@ -367,21 +390,26 @@ private struct ListenPickPhotoView: View {
             } else {
                 AppTheme.card
             }
-            if feedback == .correct, path == correctPath {
-                Color.green.opacity(0.45)
-                Image(systemName: "checkmark")
-                    .font(.system(size: 72, weight: .bold))
-                    .foregroundStyle(.white)
-            } else if feedback == .wrong, path == pickedPath {
-                Color.red.opacity(0.45)
+            if showCorrect || showCorrectPlain {
+                Self.markGreen.opacity(0.72)
+                if showCorrect {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 96 * scale, weight: .bold))
+                        .foregroundStyle(.white)
+                }
+            } else if showWrong {
+                Self.markRed.opacity(0.72)
                 Image(systemName: "xmark")
-                    .font(.system(size: 72, weight: .bold))
+                    .font(.system(size: 96 * scale, weight: .bold))
                     .foregroundStyle(.white)
-            } else if feedback == .wrong, path == correctPath {
-                Color.green.opacity(0.45)
             }
         }
+        .frame(width: side, height: side)
+        .clipShape(RoundedRectangle(cornerRadius: 28 * scale, style: .continuous))
     }
+
+    private static let markGreen = Color(red: 114.0 / 255, green: 185.0 / 255, blue: 99.0 / 255)
+    private static let markRed = Color(red: 208.0 / 255, green: 77.0 / 255, blue: 61.0 / 255)
 
     private static func makeOptions(
         correctPath: String,
@@ -404,66 +432,16 @@ private struct ListenPickPhotoView: View {
     }
 }
 
-private struct GlyphTapView: View {
-    let character: String
-    let path: String
-    let word: String
-    var onAnswer: (Bool) -> Void
-
-    @State private var choices: [String]
-    @State private var picked: String?
-    @State private var revealCorrect = false
-
-    init(character: String, path: String, word: String, onAnswer: @escaping (Bool) -> Void) {
-        self.character = character
-        self.path = path
-        self.word = word
-        self.onAnswer = onAnswer
-        _choices = State(initialValue: GlyphChoices.make(character: character, word: word, count: 1))
-    }
-
-    var body: some View {
-        HStack(spacing: 36) {
-            PracticePhoto(path: path, side: 280)
-            GlyphChoiceRow(
-                choices: choices,
-                character: character,
-                picked: picked,
-                revealCorrect: revealCorrect
-            ) { text in
-                guard picked == nil else { return }
-                picked = text
-                SpeechService.shared.stop()
-                if text == character {
-                    revealCorrect = true
-                    FeedbackSound.shared.playCorrect()
-                    onAnswer(true)
-                } else {
-                    FeedbackSound.shared.playWrong()
-                    Task {
-                        try? await Task.sleep(for: .milliseconds(900))
-                        guard picked == text, !revealCorrect else { return }
-                        revealCorrect = true
-                        SpeechService.shared.speak(character, screen: .segment2)
-                        onAnswer(false)
-                    }
-                }
-            }
-        }
-        .padding(.horizontal, 40)
-    }
-}
-
 private struct RememberGlyphView: View {
     let character: String
     let path: String
     let word: String
+    var onAnswering: (Bool) -> Void
     var onAnswer: (Bool) -> Void
 
     private enum Stage { case memorize, drag, answered }
 
     @State private var stage: Stage = .memorize
-    @State private var emphasized = false
     @State private var blink = false
     @State private var tiles: [String]
     @State private var offsets: [String: CGSize] = [:]
@@ -473,36 +451,43 @@ private struct RememberGlyphView: View {
     @State private var revealCorrect = false
     @State private var corrected = false
 
-    init(character: String, path: String, word: String, onAnswer: @escaping (Bool) -> Void) {
+    init(
+        character: String,
+        path: String,
+        word: String,
+        onAnswering: @escaping (Bool) -> Void = { _ in },
+        onAnswer: @escaping (Bool) -> Void
+    ) {
         self.character = character
         self.path = path
         self.word = word
+        self.onAnswering = onAnswering
         self.onAnswer = onAnswer
         _tiles = State(initialValue: GlyphChoices.make(character: character, word: word, count: 2))
     }
 
     var body: some View {
-        VStack(spacing: 108) {
-            HStack(alignment: .center, spacing: 40) {
-                PracticePhoto(path: path, side: 200)
-                wordRow
-            }
-            Group {
+        GeometryReader { geo in
+            let scale = SnapZiCanvas.scale(for: geo.size.width)
+            VStack(spacing: 48 * scale) {
+                HStack(alignment: .center, spacing: 40 * scale) {
+                    VStack(spacing: 12 * scale) {
+                        PracticePhoto(path: path, side: 256 * scale, corner: 28 * scale)
+                        speakWord(scale: scale)
+                    }
+                    .frame(width: 256 * scale)
+                    wordRow(scale: scale)
+                }
                 if stage != .memorize {
-                    tileRow
+                    tileRow(scale: scale)
                 } else {
-                    Color.clear.frame(height: 132)
+                    Color.clear.frame(height: 160 * scale)
                 }
             }
+            .frame(width: geo.size.width, height: geo.size.height)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .coordinateSpace(name: "remember")
         .onPreferenceChange(RememberBlankKey.self) { blankFrames = $0 }
-        .onAppear {
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.62)) {
-                emphasized = true
-            }
-        }
         .task {
             try? await Task.sleep(for: .milliseconds(400))
             guard stage == .memorize else { return }
@@ -519,74 +504,74 @@ private struct RememberGlyphView: View {
         }
     }
 
-    private var wordRow: some View {
-        HStack(spacing: 8) {
+    private func speakWord(scale: CGFloat) -> some View {
+        Button {
+            SpeechService.shared.speak(word, screen: .segment2)
+        } label: {
+            Image("IconVoice")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 48 * scale, height: 40 * scale)
+                .frame(width: 173 * scale, height: 73 * scale)
+                .background(AppTheme.button, in: Capsule())
+        }
+        .buttonStyle(RaisedPressButtonStyle())
+        .accessibilityLabel("读音")
+    }
+
+    private func wordRow(scale: CGFloat) -> some View {
+        HStack(alignment: .center, spacing: 12 * scale) {
             ForEach(Array(word.enumerated()), id: \.offset) { _, scalar in
-                let text = String(scalar)
-                wordCell(text)
+                wordCell(String(scalar), scale: scale)
             }
         }
     }
 
     @ViewBuilder
-    private func wordCell(_ text: String) -> some View {
+    private func wordCell(_ text: String, scale: CGFloat) -> some View {
         let isTarget = text == character
         let showingBlank = isTarget && stage != .memorize
-        ZStack {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(cellFill(showingBlank: showingBlank))
-            if showingBlank {
-                if let placed {
-                    Text(placed)
-                        .font(.system(size: 52, weight: .bold))
-                        .foregroundStyle(corrected ? Color.white : Color.black)
-                    if wrongMark {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 42, weight: .bold))
-                            .foregroundStyle(Color.red)
-                    } else if revealCorrect {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 42, weight: .bold))
-                            .foregroundStyle(Color.green)
+        if isTarget {
+            glyphTile(text: placed ?? text, scale: scale, face: blankFace)
+                .overlay {
+                    if stage == .memorize {
+                        Text(text)
+                            .font(.system(size: 64 * scale, weight: .bold))
+                            .foregroundStyle(Self.markRed)
+                            .opacity(blink ? 0.25 : 1)
                     }
-                } else {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(AppTheme.orange, style: StrokeStyle(lineWidth: 3, dash: [6, 5]))
-                        .padding(10)
                 }
-            } else {
-                Text(text)
-                    .font(.system(size: 56, weight: .bold))
-                    .foregroundStyle(isTarget && stage == .memorize ? Color.red : Color.black)
-                    .opacity(isTarget && stage == .memorize && blink ? 0.2 : 1)
-            }
-        }
-        .frame(width: 100, height: 100)
-        .scaleEffect(isTarget && stage == .memorize && emphasized ? 1.5 : 1)
-        .zIndex(isTarget && stage == .memorize ? 3 : 0)
-        .animation(.spring(response: 0.35, dampingFraction: 0.62), value: emphasized)
-        .background {
-            if showingBlank {
-                GeometryReader { proxy in
-                    Color.clear.preference(
-                        key: RememberBlankKey.self,
-                        value: [proxy.frame(in: .named("remember"))]
-                    )
+                .background {
+                    if showingBlank {
+                        GeometryReader { proxy in
+                            Color.clear.preference(
+                                key: RememberBlankKey.self,
+                                value: [proxy.frame(in: .named("remember"))]
+                            )
+                        }
+                    }
                 }
-            }
+        } else {
+            Text(text)
+                .font(.system(size: 64 * scale, weight: .bold))
+                .foregroundStyle(.black)
+                .frame(height: 160 * scale)
         }
     }
 
-    private var tileRow: some View {
-        HStack(spacing: 36) {
+    private var blankFace: BlankFace {
+        if revealCorrect { return .correct }
+        if wrongMark { return .wrong }
+        if corrected { return .settled }
+        if stage == .memorize { return .prompt }
+        return .empty
+    }
+
+    private func tileRow(scale: CGFloat) -> some View {
+        HStack(spacing: 26 * scale) {
             ForEach(Array(tiles.enumerated()), id: \.offset) { index, text in
                 let tileID = "\(index)-\(text)"
-                Text(text)
-                    .font(.system(size: 68, weight: .bold))
-                    .foregroundStyle(.black)
-                    .frame(width: 132, height: 132)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-                    .shadow(color: .black.opacity(0.12), radius: 6, y: 4)
+                glyphTile(text: text, scale: scale, face: .choice)
                     .opacity(placed == nil ? 1 : 0)
                     .offset(offsets[tileID] ?? .zero)
                     .gesture(drag(tileID: tileID, text: text))
@@ -595,10 +580,58 @@ private struct RememberGlyphView: View {
         }
     }
 
+    private enum BlankFace { case prompt, empty, choice, correct, wrong, settled }
+
+    private func glyphTile(text: String, scale: CGFloat, face: BlankFace) -> some View {
+        let showMark = face == .correct || face == .wrong
+        let fill: Color = switch face {
+        case .correct: Self.markGreen
+        case .wrong: Self.markRed
+        default: .white
+        }
+        return ZStack {
+            if face == .correct {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 72 * scale, weight: .bold))
+                    .foregroundStyle(.white)
+            } else if face == .wrong {
+                Image(systemName: "xmark")
+                    .font(.system(size: 72 * scale, weight: .bold))
+                    .foregroundStyle(.white)
+            } else if face != .prompt {
+                Text(face == .empty ? "" : text)
+                    .font(.system(size: 64 * scale, weight: .bold))
+                    .foregroundStyle(.black)
+            }
+        }
+        .frame(width: 160 * scale, height: 160 * scale)
+        .background(fill, in: RoundedRectangle(cornerRadius: 28 * scale, style: .continuous))
+        .overlay {
+            if !showMark {
+                RoundedRectangle(cornerRadius: 28 * scale, style: .continuous)
+                    .strokeBorder(AppTheme.hanzi, lineWidth: 4 * scale)
+            }
+            if face == .empty {
+                RoundedRectangle(cornerRadius: 20 * scale, style: .continuous)
+                    .strokeBorder(
+                        Self.markRed,
+                        style: StrokeStyle(lineWidth: 2 * scale, dash: [6 * scale, 5 * scale])
+                    )
+                    .padding(14 * scale)
+            }
+        }
+    }
+
+    private static let markGreen = Color(red: 114.0 / 255, green: 185.0 / 255, blue: 99.0 / 255)
+    private static let markRed = Color(red: 208.0 / 255, green: 77.0 / 255, blue: 61.0 / 255)
+
     private func drag(tileID: String, text: String) -> some Gesture {
         DragGesture(coordinateSpace: .named("remember"))
             .onChanged { value in
                 guard stage == .drag else { return }
+                if (offsets[tileID] ?? .zero) == .zero {
+                    onAnswering(true)
+                }
                 offsets[tileID] = value.translation
             }
             .onEnded { value in
@@ -617,12 +650,6 @@ private struct RememberGlyphView: View {
         guard stage == .memorize else { return }
         stage = .drag
         SpeechService.shared.speak("把正确的字拖到原来的位置", screen: .segment2)
-    }
-
-    private func cellFill(showingBlank: Bool) -> Color {
-        if showingBlank && corrected { return .green }
-        if showingBlank && placed == nil { return Color.white.opacity(0.45) }
-        return .white
     }
 
     private func drop(_ text: String) {
@@ -673,6 +700,7 @@ private enum GlyphChoices {
 private struct PracticePhoto: View {
     let path: String
     let side: CGFloat
+    var corner: CGFloat = 21
 
     var body: some View {
         Group {
@@ -681,45 +709,7 @@ private struct PracticePhoto: View {
                     .resizable()
                     .scaledToFill()
                     .frame(width: side, height: side)
-                    .clipShape(RoundedRectangle(cornerRadius: 21))
-            }
-        }
-    }
-}
-
-private struct GlyphChoiceRow: View {
-    let choices: [String]
-    let character: String
-    let picked: String?
-    let revealCorrect: Bool
-    var onPick: (String) -> Void
-
-    var body: some View {
-        HStack(spacing: 22) {
-            ForEach(choices, id: \.self) { text in
-                let showCorrect = revealCorrect && text == character
-                let showWrong = picked == text && text != character
-                Button {
-                    onPick(text)
-                } label: {
-                    ZStack {
-                        Text(text)
-                            .font(.system(size: 72, weight: .bold))
-                            .foregroundStyle(showCorrect ? Color.white : Color.black)
-                        if showWrong {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 78, weight: .bold))
-                                .foregroundStyle(Color.red)
-                        }
-                    }
-                    .frame(width: 150, height: 150)
-                    .background(
-                        showCorrect ? Color.green : Color.white,
-                        in: RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    )
-                }
-                .buttonStyle(.plain)
-                .disabled(picked != nil)
+                    .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
             }
         }
     }
@@ -734,8 +724,6 @@ private struct ThreePickCharView: View {
 
     @State private var options: [String]
     @State private var picked: String?
-
-    private let prompt = "这三张图同时包含了哪一个字？"
 
     init(
         character: String,
@@ -754,86 +742,50 @@ private struct ThreePickCharView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let metrics = Self.metrics(for: geo.size)
-            HStack(alignment: .center, spacing: metrics.groupGap) {
-                HStack(alignment: .top, spacing: metrics.photoGap) {
+            let scale = SnapZiCanvas.scale(for: geo.size.width)
+            HStack(alignment: .center, spacing: 100 * scale) {
+                HStack(alignment: .top, spacing: 28 * scale) {
                     ForEach(Array(paths.enumerated()), id: \.offset) { index, path in
                         let word = words.indices.contains(index) ? words[index] : ""
-                        VStack(spacing: 12) {
-                            photo(path, side: metrics.photo)
-                            speakButton(word: word, width: metrics.speakerWidth)
-                            if feedback == .correct {
-                                Text(word)
-                                    .font(.system(size: 24, weight: .bold))
-                                    .foregroundStyle(.red)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.6)
-                            }
+                        VStack(spacing: 12 * scale) {
+                            photo(path, scale: scale)
+                            speakButton(word: word, scale: scale)
                         }
-                        .frame(width: metrics.photo)
+                        .frame(width: 173 * scale)
                     }
                 }
 
-                LazyVGrid(
-                    columns: [
-                        GridItem(.fixed(metrics.char), spacing: metrics.charGap),
-                        GridItem(.fixed(metrics.char), spacing: metrics.charGap),
-                    ],
-                    spacing: metrics.charGap
-                ) {
-                    ForEach(Array(options.enumerated()), id: \.offset) { _, char in
-                        Button {
-                            guard feedback == nil else { return }
-                            SpeechService.shared.stop()
-                            picked = char
-                            onAnswer(char == character)
-                        } label: {
-                            charFace(char, side: metrics.char)
-                        }
-                        .buttonStyle(.plain)
-                        .allowsHitTesting(feedback == nil)
+                VStack(spacing: 26 * scale) {
+                    HStack(spacing: 26 * scale) {
+                        glyphButton(options.indices.contains(0) ? options[0] : "", scale: scale)
+                        glyphButton(options.indices.contains(1) ? options[1] : "", scale: scale)
+                    }
+                    HStack(spacing: 26 * scale) {
+                        glyphButton(options.indices.contains(2) ? options[2] : "", scale: scale)
+                        glyphButton(options.indices.contains(3) ? options[3] : "", scale: scale)
                     }
                 }
-                .frame(width: metrics.char * 2 + metrics.charGap)
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
     }
 
-    private struct Metrics {
-        var photo: CGFloat
-        var char: CGFloat
-        var photoGap: CGFloat
-        var groupGap: CGFloat
-        var charGap: CGFloat
-        var speakerWidth: CGFloat
+    private func glyphButton(_ text: String, scale: CGFloat) -> some View {
+        Button {
+            guard feedback == nil, !text.isEmpty else { return }
+            SpeechService.shared.stop()
+            picked = text
+            onAnswer(text == character)
+        } label: {
+            charFace(text, scale: scale)
+        }
+        .buttonStyle(.plain)
+        .allowsHitTesting(feedback == nil)
     }
 
-    /// 三张图加田字格按当前宽度排开，左右留出边，避免把返回按钮和最左一张图推出屏幕。
-    private static func metrics(for size: CGSize) -> Metrics {
-        let sideInset: CGFloat = 32
-        let photoGap: CGFloat = 20
-        let groupGap: CGFloat = 40
-        let charGap: CGFloat = 16
-        let usable = max(0, size.width - sideInset * 2)
-        let fixed = photoGap * 2 + groupGap + charGap
-        var photo = floor((usable - fixed) / 5)
-        let maxPhotoByHeight = size.height - 12 - 56 - 40
-        let maxCharByHeight = (size.height - charGap - 24) / 2
-        photo = min(168, max(96, photo), max(96, maxPhotoByHeight))
-        let char = min(photo, max(96, maxCharByHeight))
-        return Metrics(
-            photo: photo,
-            char: char,
-            photoGap: photoGap,
-            groupGap: groupGap,
-            charGap: charGap,
-            speakerWidth: min(132, photo)
-        )
-    }
-
-    private func photo(_ path: String, side: CGFloat) -> some View {
-        Group {
+    private func photo(_ path: String, scale: CGFloat) -> some View {
+        let side = 160 * scale
+        return Group {
             if let ui = PhotoStorage.load(relativePath: path) {
                 Image(uiImage: ui)
                     .resizable()
@@ -843,47 +795,59 @@ private struct ThreePickCharView: View {
             }
         }
         .frame(width: side, height: side)
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 20 * scale, style: .continuous))
     }
 
-    private func speakButton(word: String, width: CGFloat) -> some View {
+    private func speakButton(word: String, scale: CGFloat) -> some View {
         Button {
             SpeechService.shared.speak(word, screen: .segment2)
         } label: {
-            Image(systemName: "speaker.wave.2.fill")
-                .font(.system(size: 28, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(width: width, height: 56)
+            Image("IconVoice")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 48 * scale, height: 40 * scale)
+                .frame(width: 173 * scale, height: 73 * scale)
                 .background(AppTheme.button, in: Capsule())
         }
         .buttonStyle(RaisedPressButtonStyle())
         .accessibilityLabel("读音")
     }
 
-    private func charFace(_ char: String, side: CGFloat) -> some View {
+    private func charFace(_ char: String, scale: CGFloat) -> some View {
         let showCorrect = feedback == .correct && char == character
-        let showCorrectHint = feedback == .wrong && char == character
-        let showWrong = feedback == .wrong && char == picked
-        let mark = side * 0.44
+        let showWrong = feedback == .wrong && char == picked && char != character
+        let showCorrectPlain = feedback == .wrong && char == character
+        let outlined = !showCorrect && !showCorrectPlain && !showWrong
+        let fill = showCorrect || showCorrectPlain
+            ? Self.markGreen
+            : (showWrong ? Self.markRed : Color.white)
         return ZStack {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(showCorrect || showCorrectHint ? Color.green : (showWrong ? Color.red : Color.white))
             if showCorrect {
                 Image(systemName: "checkmark")
-                    .font(.system(size: mark, weight: .bold))
+                    .font(.system(size: 72 * scale, weight: .bold))
                     .foregroundStyle(.white)
             } else if showWrong {
                 Image(systemName: "xmark")
-                    .font(.system(size: mark, weight: .bold))
+                    .font(.system(size: 72 * scale, weight: .bold))
                     .foregroundStyle(.white)
             } else {
                 Text(char)
-                    .font(.system(size: mark, weight: .bold))
-                    .foregroundStyle(showCorrectHint ? Color.white : Color.black)
+                    .font(.system(size: 64 * scale, weight: .bold))
+                    .foregroundStyle(.black)
             }
         }
-        .frame(width: side, height: side)
+        .frame(width: 160 * scale, height: 160 * scale)
+        .background(fill, in: RoundedRectangle(cornerRadius: 28 * scale, style: .continuous))
+        .overlay {
+            if outlined {
+                RoundedRectangle(cornerRadius: 28 * scale, style: .continuous)
+                    .strokeBorder(AppTheme.hanzi, lineWidth: 4 * scale)
+            }
+        }
     }
+
+    private static let markGreen = Color(red: 114.0 / 255, green: 185.0 / 255, blue: 99.0 / 255)
+    private static let markRed = Color(red: 208.0 / 255, green: 77.0 / 255, blue: 61.0 / 255)
 
     private static func makeOptions(character: String) -> [String] {
         var chars = [character]
@@ -895,6 +859,7 @@ private struct ThreePickCharView: View {
 private struct ReadCharacterView: View {
     let character: String
     let feedback: Segment2PracticeFlow.Feedback?
+    var onAnswering: (Bool) -> Void
     var onAnswer: (Bool) -> Void
 
     @State private var phase: Phase = .waiting
@@ -903,20 +868,21 @@ private struct ReadCharacterView: View {
 
     private enum Phase { case waiting, recording }
 
-    /// 与页面 08、页面 03 拍照按钮一致。
-    private let recordButtonSize: CGFloat = 132
-    private let tile: CGFloat = 268
     private let prompt = "这个字读什么？"
 
     var body: some View {
-        HStack(alignment: .center, spacing: 0) {
-            characterColumn
-            Spacer(minLength: 48)
-            statusIcon
+        GeometryReader { geo in
+            let scale = SnapZiCanvas.scale(for: geo.size.width)
+            characterColumn(scale: scale)
+                .padding(.leading, 222 * scale)
+                .padding(.top, 146 * scale)
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+                .overlay(alignment: .topTrailing) {
+                    statusIcon(scale: scale)
+                        .padding(.top, 290 * scale)
+                        .padding(.trailing, 86 * scale)
+                }
         }
-        .padding(.leading, 80)
-        .padding(.trailing, 64)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task(id: PracticeReplay.viewInstanceID) { await prepareReadCharacter() }
         .onDisappear {
             listenGeneration += 1
@@ -924,29 +890,32 @@ private struct ReadCharacterView: View {
         }
     }
 
-    private var characterColumn: some View {
-        VStack(spacing: 16) {
+    private func characterColumn(scale: CGFloat) -> some View {
+        VStack(spacing: 16 * scale) {
             Text(character)
-                .font(.system(size: tile * 0.68, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(width: tile, height: tile)
-                .background(AppTheme.orange, in: RoundedRectangle(cornerRadius: 40, style: .continuous))
-                .padding(12)
-                .background(Color.white, in: RoundedRectangle(cornerRadius: 52, style: .continuous))
-
-            pronunciationHintButton
+                .font(.system(size: 220 * scale, weight: .bold))
+                .foregroundStyle(.black)
+                .frame(width: 388 * scale, height: 388 * scale)
+                .background(Color.white, in: RoundedRectangle(cornerRadius: 60 * scale, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 60 * scale, style: .continuous)
+                        .strokeBorder(AppTheme.hanzi, lineWidth: 12 * scale)
+                }
+            pronunciationHintButton(scale: scale)
         }
+        .frame(width: 388 * scale)
     }
 
-    private var pronunciationHintButton: some View {
+    private func pronunciationHintButton(scale: CGFloat) -> some View {
         let locked = phase == .recording || feedback != nil
         return Button {
             SpeechService.shared.speak(character, screen: .segment2)
         } label: {
-            Image(systemName: "speaker.wave.2.fill")
-                .font(.system(size: 28, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(width: 132, height: 56)
+            Image("IconVoice")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 48 * scale, height: 40 * scale)
+                .frame(width: 173 * scale, height: 73 * scale)
                 .background(locked ? Color.gray.opacity(0.4) : AppTheme.button, in: Capsule())
         }
         .buttonStyle(RaisedPressButtonStyle())
@@ -955,23 +924,23 @@ private struct ReadCharacterView: View {
     }
 
     @ViewBuilder
-    private var statusIcon: some View {
+    private func statusIcon(scale: CGFloat) -> some View {
+        let side = 176 * scale
         if feedback == .correct {
-            SnapZiCircleButton(systemName: "checkmark", size: recordButtonSize, color: .green) {}
-                .disabled(true)
-        } else if feedback == .released {
-            Color.clear.frame(width: recordButtonSize, height: recordButtonSize)
-        } else if feedback == .wrong {
-            SnapZiCircleButton(systemName: "xmark", size: recordButtonSize, color: .red) {}
-                .disabled(true)
+            SnapZiCircleButton(systemName: "checkmark", size: side, color: Self.markGreen, playsTap: false) {}
+                .allowsHitTesting(false)
+        } else if feedback == .released || feedback == .wrong {
+            Color.clear.frame(width: side, height: side)
         } else if phase == .recording {
-            RecordingMicIndicator(size: recordButtonSize)
+            RecordingMicIndicator(size: side)
         } else {
-            BreathingMicButton(size: recordButtonSize) {
+            BreathingMicButton(size: side) {
                 startRecording()
             }
         }
     }
+
+    private static let markGreen = Color(red: 114.0 / 255, green: 185.0 / 255, blue: 99.0 / 255)
 
     private func prepareReadCharacter() async {
         listenGeneration += 1
@@ -985,6 +954,7 @@ private struct ReadCharacterView: View {
         guard phase == .waiting, feedback == nil else { return }
         SpeechService.shared.stop()
         phase = .recording
+        onAnswering(true)
         let generation = listenGeneration + 1
         listenGeneration = generation
         Task {
@@ -994,6 +964,7 @@ private struct ReadCharacterView: View {
             guard generation == listenGeneration, phase == .recording, feedback == nil else { return }
             guard authorized else {
                 phase = .waiting
+                onAnswering(false)
                 return
             }
             await listen(generation: generation)
@@ -1019,12 +990,9 @@ private struct ReadCharacterView: View {
                     finish(success: true)
                     return
                 }
-                if final.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    try? await Task.sleep(for: .milliseconds(300))
-                    await listen(generation: generation)
-                    return
-                }
-                noteSpeakingMiss()
+                // 单独一个字经常先被认成别的同音字。8 秒还没到就继续听，不把这一次收掉。
+                try? await Task.sleep(for: .milliseconds(300))
+                await listen(generation: generation)
             }
         }
     }
@@ -1039,6 +1007,7 @@ private struct ReadCharacterView: View {
             releaseSpeaking()
         } else {
             phase = .waiting
+            onAnswering(false)
         }
     }
 

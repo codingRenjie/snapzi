@@ -157,7 +157,7 @@ struct Segment2Session {
             return stepForward()
         case .hearCharacter:
             return stepForward()
-        case .tapGlyph, .rememberGlyph:
+        case .rememberGlyph:
             streak = feedback == .correct ? streak + 1 : 0
             return stepForward()
         default:
@@ -185,25 +185,23 @@ struct Segment2Session {
         restored: (questions: [Segment2Kind], index: Int)? = nil
     ) -> Segment2Session {
         if let restored, !restored.questions.isEmpty {
-            var session = Segment2Session(character: character, questions: restored.questions)
-            session.index = restored.questions.indices.contains(restored.index) ? restored.index : 0
+            let questions = restored.questions.filter { question in
+                if case .tapGlyph = question { return false }
+                return true
+            }
+            var session = Segment2Session(character: character, questions: questions)
+            let index = restored.questions.indices.contains(restored.index) ? restored.index : 0
+            let removedBefore = restored.questions.prefix(index).filter {
+                if case .tapGlyph = $0 { return true }
+                return false
+            }.count
+            let adjusted = index - removedBefore
+            session.index = questions.indices.contains(adjusted) ? adjusted : 0
             return session
         }
         let listenPhotos = Array(photos.shuffled().prefix(min(3, photos.count)))
-        var listenQueue = listenPhotos.map {
+        var questions: [Segment2Kind] = listenPhotos.map {
             Segment2Kind.listenPickPhoto(word: $0.wordPhrase, correctPath: $0.relativePath)
-        }
-        let tapCount = photos.count >= 3 ? 2 : min(1, photos.count)
-        var tapQueue = photos.shuffled().prefix(tapCount).map {
-            Segment2Kind.tapGlyph(path: $0.relativePath, word: $0.wordPhrase)
-        }
-        var questions: [Segment2Kind] = []
-        if !listenQueue.isEmpty {
-            questions.append(listenQueue.removeFirst())
-        }
-        while !listenQueue.isEmpty || !tapQueue.isEmpty {
-            if !tapQueue.isEmpty { questions.append(tapQueue.removeFirst()) }
-            if !listenQueue.isEmpty { questions.append(listenQueue.removeFirst()) }
         }
         if let photo = photos.randomElement() {
             let insertAt = min(max(questions.count / 2, 1), questions.count)
@@ -341,6 +339,15 @@ enum PracticeReplay {
     static func popToPracticeHub(path: inout NavigationPath) {
         guard hubPathDepth > 0 else { return }
         while path.count > hubPathDepth {
+            path.removeLast()
+        }
+    }
+
+    /// 练习中途离开，回到进入练习前的 1-3。
+    static func returnToHub(path: inout NavigationPath) {
+        if hubPathDepth > 0, path.count > hubPathDepth {
+            popToPracticeHub(path: &path)
+        } else if !path.isEmpty {
             path.removeLast()
         }
     }

@@ -27,10 +27,7 @@ struct KeywordSelectionView: View {
             let top = SnapZiCanvas.CornerButton.top * scale
             let edge = SnapZiCanvas.CornerButton.edge * scale
             ZStack(alignment: .top) {
-                VStack(spacing: 0) {
-                    Color.clear.frame(height: top + diameter + 16 * scale)
-                    keywordBody
-                }
+                keywordBody(scale: scale)
                 HStack {
                     SnapZiCircleButton(assetName: "IconHome", size: diameter, accessibilityTitle: "首页") {
                         path = NavigationPath()
@@ -67,7 +64,7 @@ struct KeywordSelectionView: View {
     }
 
     @ViewBuilder
-    private var keywordBody: some View {
+    private func keywordBody(scale: CGFloat) -> some View {
         if pickableKeywords.isEmpty {
             VStack(spacing: 12) {
                 Spacer()
@@ -82,16 +79,23 @@ struct KeywordSelectionView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
+            let columns = Array(
+                repeating: GridItem(.fixed(260 * scale), spacing: 16 * scale),
+                count: 4
+            )
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 16)], spacing: 16) {
+                LazyVGrid(columns: columns, spacing: 12 * scale) {
                     ForEach(pickableKeywords) { entry in
-                        KeywordTile(entry: entry, isSelected: selected?.char == entry.char) {
+                        KeywordTile(entry: entry, isSelected: selected?.char == entry.char, scale: scale) {
                             SpeechService.shared.speak(entry.char, screen: .keyword)
                             selected = entry
                         }
                     }
                 }
-                .padding(24)
+                .padding(.top, 176 * scale)
+                .padding(.leading, 55 * scale)
+                .padding(.bottom, 24 * scale)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -101,28 +105,35 @@ struct KeywordSelectionView: View {
 private struct KeywordTile: View {
     let entry: KeywordEntry
     let isSelected: Bool
+    let scale: CGFloat
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            HStack(alignment: .center, spacing: 12) {
+            HStack(alignment: .center, spacing: 12 * scale) {
                 Text(entry.char)
-                    .font(.system(size: 56, weight: .bold))
-                VStack(alignment: .leading, spacing: 4) {
+                    .font(.system(size: 56 * scale, weight: .bold))
+                    .foregroundStyle(isSelected ? Color.white : Color.black)
+                    .frame(width: 72 * scale)
+                VStack(alignment: .leading, spacing: 4 * scale) {
                     ForEach(entry.relatedWords.prefix(4), id: \.self) { word in
-                        Text(word).font(.subheadline)
+                        Text(word)
+                            .font(.system(size: 22 * scale))
+                            .foregroundStyle(isSelected ? Color.white : Color(white: 0.45))
+                            .lineLimit(1)
                     }
                 }
                 Spacer(minLength: 0)
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, minHeight: 108, alignment: .leading)
-            .foregroundStyle(.black)
-            .background(isSelected ? AppTheme.hanzi : Color.white, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(AppTheme.hanzi, lineWidth: 3)
-            )
+            .padding(.horizontal, 16 * scale)
+            .frame(width: 260 * scale, height: 176 * scale, alignment: .leading)
+            .background(isSelected ? AppTheme.hanzi : Color.white, in: RoundedRectangle(cornerRadius: 28 * scale, style: .continuous))
+            .overlay {
+                if !isSelected {
+                    RoundedRectangle(cornerRadius: 28 * scale, style: .continuous)
+                        .strokeBorder(AppTheme.hanzi, lineWidth: 8 * scale)
+                }
+            }
         }
         .buttonStyle(.plain)
     }

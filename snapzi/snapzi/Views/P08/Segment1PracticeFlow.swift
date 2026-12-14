@@ -30,48 +30,19 @@ struct Segment1PracticeFlow: View {
         ))
     }
 
-    /// 与页面 03 拍照按钮一致。
-    private let recordButtonSize: CGFloat = 132
-    /// 原 220，放大 30%。
-    private let photoSide: CGFloat = 286
 
     var body: some View {
         let step = session.current
-        ZStack {
-            AppTheme.sky.ignoresSafeArea()
-            if let step {
-                VStack(spacing: 0) {
-                    HStack {
-                        if showsBack {
-                            SnapZiCircleButton(systemName: "arrow.left", size: 72, accessibilityTitle: "返回") {
-                                rememberPlace()
-                                PracticeReplay.cancel()
-                                SpeechService.shared.stop()
-                                path.removeLast()
-                            }
-                        }
-                        Spacer()
-                        if showsNext {
-                            SnapZiCircleButton(systemName: "arrow.right", size: 72, accessibilityTitle: "下一题", playsTap: false) {
-                                goNext()
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 24)
-
-                    Spacer(minLength: 0)
-
-                    switch step {
-                    case let .read(word, path, _):
-                        readPage(word: word, path: path)
-                    case let .listen(word, path):
-                        readPage(word: word, path: path)
-                    case let .tap(path, _):
-                        tapPage(path: path)
-                    }
-
-                    Spacer(minLength: 0)
-                }
+        Group {
+            switch step {
+            case let .read(word, path, _):
+                readPage(word: word, path: path)
+            case let .listen(word, path):
+                readPage(word: word, path: path)
+            case let .tap(path, _):
+                tapShell(path: path)
+            case nil:
+                AppTheme.paper.ignoresSafeArea()
             }
         }
         .navigationBarHidden(true)
@@ -83,77 +54,135 @@ struct Segment1PracticeFlow: View {
     }
 
     private func readPage(word: String, path: String) -> some View {
-        HStack(alignment: .top, spacing: 28) {
-            VStack(spacing: 16) {
-                photo(path)
-                speakButton(word: word)
+        GeometryReader { geo in
+            let scale = SnapZiCanvas.scale(for: geo.size.width)
+            let photoSide = 459 * scale
+            let recordSide = 176 * scale
+            ZStack(alignment: .topLeading) {
+                AppTheme.paper
+                photo(path, side: photoSide, corner: 50 * scale)
+                    .padding(.leading, 90 * scale)
+                    .padding(.top, 160 * scale)
+
+                HStack(alignment: .center, spacing: 34 * scale) {
+                    WordCharBoxes(word: word, matched: shownMatches(in: word), scale: scale)
+                    speakButton(word: word, scale: scale)
+                }
+                .padding(.leading, 126 * scale)
+                .padding(.top, (160 + 459 + 16) * scale)
+
             }
-
-            WordCharBoxes(word: word, matched: shownMatches(in: word), success: phase == .correct)
-                .padding(.top, (photoSide - 80) / 2)
-
-            Spacer(minLength: 0)
-
-            statusIcon
-                .padding(.top, (photoSide - recordButtonSize) / 2)
+            .frame(width: geo.size.width, height: geo.size.height)
+            .overlay(alignment: .topLeading) {
+                if showsBack {
+                    PracticeCornerButton.back(scale: scale) { leaveToHub() }
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if !lookAndListen {
+                    statusIcon(side: recordSide)
+                        .padding(.trailing, 86 * scale)
+                        .offset(y: 306 * scale)
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if showsNext {
+                    PracticeCornerButton.next(scale: scale) { goNext() }
+                }
+            }
         }
-        .padding(.leading, 40)
-        .padding(.trailing, 36)
+        .ignoresSafeArea()
     }
 
-    private func tapPage(path: String) -> some View {
-        HStack(alignment: .center, spacing: 36) {
-            photo(path)
-            HStack(spacing: 22) {
+    private func tapShell(path: String) -> some View {
+        GeometryReader { geo in
+            let scale = SnapZiCanvas.scale(for: geo.size.width)
+            ZStack {
+                AppTheme.sky.ignoresSafeArea()
+                tapPage(path: path, scale: scale)
+            }
+            .overlay(alignment: .topLeading) {
+                if showsBack {
+                    PracticeCornerButton.back(scale: scale) { leaveToHub() }
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if showsNext {
+                    PracticeCornerButton.next(scale: scale) { goNext() }
+                }
+            }
+        }
+        .ignoresSafeArea()
+    }
+
+    private func tapPage(path: String, scale: CGFloat) -> some View {
+        let photoTop: CGFloat = 80
+        let photoSide: CGFloat = 430
+        let tile: CGFloat = 160
+        let rowTop = photoTop + (photoSide - tile) / 2
+        return ZStack(alignment: .topLeading) {
+            photo(path, side: photoSide * scale, corner: 50 * scale)
+                .padding(.leading, 56 * scale)
+                .padding(.top, photoTop * scale)
+            HStack(spacing: 26 * scale) {
                 ForEach(glyphChoices, id: \.self) { text in
                     Button {
                         chooseGlyph(text)
                     } label: {
-                        glyphFace(text)
+                        glyphFace(text, scale: scale)
                     }
                     .buttonStyle(.plain)
                     .disabled(phase != .waiting)
                 }
             }
+            .padding(.leading, 599 * scale)
+            .padding(.top, rowTop * scale)
         }
-        .padding(.horizontal, 40)
     }
 
-    private func photo(_ path: String) -> some View {
+    private func photo(_ path: String, side: CGFloat, corner: CGFloat) -> some View {
         Group {
             if let ui = PhotoStorage.load(relativePath: path) {
                 Image(uiImage: ui)
                     .resizable()
                     .scaledToFill()
-                    .frame(width: photoSide, height: photoSide)
-                    .clipShape(RoundedRectangle(cornerRadius: 21))
+                    .frame(width: side, height: side)
+                    .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
             }
         }
     }
 
-    private func glyphFace(_ text: String) -> some View {
+    private func glyphFace(_ text: String, scale: CGFloat) -> some View {
         let showCorrect = phase == .correct && text == character
         let showWrong = phase == .released && text == pickedGlyph && text != character
+        let showCorrectPlain = phase == .released && text == character
+        let outlined = !showCorrect && !showCorrectPlain && !showWrong
+        let fill: Color = showCorrect || showCorrectPlain
+            ? ReadMark.green
+            : (showWrong ? ReadMark.red : Color.white)
         return ZStack {
             if showCorrect {
                 Image(systemName: "checkmark")
-                    .font(.system(size: 72, weight: .bold))
+                    .font(.system(size: 72 * scale, weight: .bold))
                     .foregroundStyle(.white)
             } else if showWrong {
                 Image(systemName: "xmark")
-                    .font(.system(size: 72, weight: .bold))
+                    .font(.system(size: 72 * scale, weight: .bold))
                     .foregroundStyle(.white)
             } else {
                 Text(text)
-                    .font(.system(size: 72, weight: .bold))
+                    .font(.system(size: 64 * scale, weight: .bold))
                     .foregroundStyle(.black)
             }
         }
-        .frame(width: 150, height: 150)
-        .background(
-            showCorrect ? Color.green : (showWrong ? Color.red : Color.white),
-            in: RoundedRectangle(cornerRadius: 28, style: .continuous)
-        )
+        .frame(width: 160 * scale, height: 160 * scale)
+        .background(fill, in: RoundedRectangle(cornerRadius: 28 * scale, style: .continuous))
+        .overlay {
+            if outlined {
+                RoundedRectangle(cornerRadius: 28 * scale, style: .continuous)
+                    .strokeBorder(AppTheme.hanzi, lineWidth: 4 * scale)
+            }
+        }
     }
 
     private func chooseGlyph(_ text: String) {
@@ -168,15 +197,17 @@ struct Segment1PracticeFlow: View {
         }
     }
 
-    private func speakButton(word: String) -> some View {
+    private func speakButton(word: String, scale: CGFloat) -> some View {
         let locked = phase == .recording
+        let height = 73 * scale
         return Button {
             SpeechService.shared.speak(word, screen: .segment1)
         } label: {
-            Image(systemName: "speaker.wave.2.fill")
-                .font(.system(size: 28, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(width: 132, height: 56)
+            Image("IconVoice")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 48 * scale, height: 40 * scale)
+                .frame(width: 173 * scale, height: height)
                 .background(locked ? Color.gray.opacity(0.4) : AppTheme.button, in: Capsule())
         }
         .buttonStyle(RaisedPressButtonStyle())
@@ -189,8 +220,19 @@ struct Segment1PracticeFlow: View {
         return false
     }
 
+    /// 出题时可以回 1-3。开口题一开始收音，返回就收起。点选题没有单独的答题阶段。
     private var showsBack: Bool {
-        lookAndListen || phase == .waiting || phase == .recording
+        if lookAndListen { return true }
+        return phase == .waiting
+    }
+
+    private func leaveToHub() {
+        rememberPlace()
+        PracticeReplay.cancel()
+        SpeechService.shared.stop()
+        invalidateListening()
+        SpeechRecognitionService.shared.stopListening()
+        PracticeReplay.returnToHub(path: &path)
     }
 
     private var showsNext: Bool {
@@ -198,40 +240,41 @@ struct Segment1PracticeFlow: View {
     }
 
     @ViewBuilder
-    private var statusIcon: some View {
-        if lookAndListen {
-            Color.clear.frame(width: recordButtonSize, height: recordButtonSize)
-        } else {
-            micStatus
-        }
-    }
-
-    @ViewBuilder
-    private var micStatus: some View {
+    private func statusIcon(side: CGFloat) -> some View {
         switch phase {
         case .waiting:
-            BreathingMicButton(size: recordButtonSize) {
+            BreathingMicButton(size: side) {
                 guard case let .read(word, _, _) = session.current else { return }
                 startRecording(word: word)
             }
         case .recording:
-            RecordingMicIndicator(size: recordButtonSize)
+            RecordingMicIndicator(size: side)
         case .correct:
-            SnapZiCircleButton(systemName: "checkmark", size: recordButtonSize, color: .green) {}
-                .disabled(true)
+            SnapZiCircleButton(systemName: "checkmark", size: side, color: ReadMark.green, playsTap: false) {}
+                .allowsHitTesting(false)
         case .released:
-            SnapZiCircleButton(systemName: "xmark", size: recordButtonSize, color: .red) {}
-                .disabled(true)
+            SnapZiCircleButton(systemName: "xmark", size: side, color: ReadMark.red, playsTap: false) {}
+                .allowsHitTesting(false)
         }
     }
 
+    /// 看图听读音时，目标字亮出来。判对时目标字一定在 matched 里。判错时目标字保持黑色，其余字按实际读到的显示。
     private func shownMatches(in word: String) -> Set<Int> {
-        guard lookAndListen else { return matched }
-        var set = matched
-        for (index, char) in word.enumerated() where String(char) == character {
-            set.insert(index)
+        if lookAndListen {
+            var set = matched
+            for (index, char) in word.enumerated() where String(char) == character {
+                set.insert(index)
+            }
+            return set
         }
-        return set
+        if phase == .released {
+            var set = matched
+            for (index, char) in word.enumerated() where String(char) == character {
+                set.remove(index)
+            }
+            return set
+        }
+        return matched
     }
 
     private func beginQuestion() {
@@ -362,7 +405,6 @@ struct Segment1PracticeFlow: View {
     private func releaseSpeaking() {
         phase = .released
         if case let .read(word, _, _) = session.current {
-            revealTarget(in: word)
             Task {
                 await SpeechRecognitionService.shared.drainRecordingForFeedback()
                 guard phase == .released else { return }
@@ -412,6 +454,11 @@ struct Segment1PracticeFlow: View {
 }
 
 /// 等待点按时，整颗麦克风按钮缓慢放大缩小。
+private enum ReadMark {
+    static let green = Color(red: 114.0 / 255, green: 185.0 / 255, blue: 99.0 / 255)
+    static let red = Color(red: 208.0 / 255, green: 77.0 / 255, blue: 61.0 / 255)
+}
+
 struct BreathingMicButton: View {
     var size: CGFloat
     var action: () -> Void
@@ -419,11 +466,10 @@ struct BreathingMicButton: View {
 
     var body: some View {
         SnapZiCircleButton(
-            systemName: "mic.fill",
+            assetName: "IconMic",
             size: size,
             color: AppTheme.button,
             raised: true,
-            iconScale: 0.44,
             accessibilityTitle: "录音",
             playsTap: false,
             action: action
@@ -437,56 +483,54 @@ struct BreathingMicButton: View {
     }
 }
 
-/// 收音中：橙色不变，中间换成一段来回抖动的音波。
+/// 收音中：橙色圆不变，中间的声波各自伸缩。
 struct RecordingMicIndicator: View {
     var size: CGFloat
-    @State private var jittering = false
+
+    private let levels: [CGFloat] = [0.28, 0.42, 0.62, 0.9, 0.5, 0.36, 0.7, 0.32]
 
     var body: some View {
-        ZStack {
-            Circle()
-                .fill(AppTheme.button)
-                .frame(width: size, height: size)
-                .shadow(color: .black.opacity(0.28), radius: 7, x: 0, y: 6)
-            Image(systemName: "waveform")
-                .font(.system(size: size * 0.42, weight: .bold))
-                .foregroundStyle(.white)
-                .symbolEffect(.variableColor.iterative.reversing, options: .repeating)
-                .offset(x: jittering ? 2 : -2)
-        }
-        .accessibilityLabel("正在收音")
-        .onAppear {
-            withAnimation(.easeInOut(duration: 0.16).repeatForever(autoreverses: true)) {
-                jittering = true
+        TimelineView(.animation) { timeline in
+            let time = timeline.date.timeIntervalSinceReferenceDate
+            ZStack {
+                Circle()
+                    .fill(AppTheme.button)
+                    .frame(width: size, height: size)
+                    .shadow(color: .black.opacity(0.28), radius: 7, x: 0, y: 6)
+                HStack(alignment: .center, spacing: size * 0.032) {
+                    ForEach(Array(levels.enumerated()), id: \.offset) { index, level in
+                        let wave = 0.45 + 0.55 * abs(sin(time * 5.5 + Double(index) * 0.7))
+                        Capsule()
+                            .fill(Color.white)
+                            .frame(width: size * 0.05, height: size * level * wave)
+                    }
+                }
             }
         }
+        .accessibilityLabel("正在收音")
     }
 }
 
 struct WordCharBoxes: View {
     let word: String
     let matched: Set<Int>
-    var success: Bool = false
+    var scale: CGFloat = 1
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 2 * scale) {
             ForEach(Array(word.enumerated()), id: \.offset) { index, char in
                 Text(String(char))
-                    .font(.system(size: 56, weight: .bold))
-                    .frame(width: 80, height: 80)
-                    .background(Color.white, in: RoundedRectangle(cornerRadius: 12))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12)
-                            .strokeBorder(Color.black.opacity(0.08), lineWidth: 1)
-                    )
-                    .foregroundStyle(color(for: index))
+                    .font(.system(size: 36 * scale, weight: .bold))
+                    .foregroundStyle(matched.contains(index) ? ReadMark.green : .black)
             }
         }
-    }
-
-    private func color(for index: Int) -> Color {
-        if success { return .green }
-        return matched.contains(index) ? .green : .black
+        .padding(.horizontal, 28 * scale)
+        .frame(height: 83 * scale)
+        .background(Color.white, in: Capsule())
+        .overlay(
+            Capsule()
+                .strokeBorder(AppTheme.hanzi, lineWidth: 4 * scale)
+        )
     }
 }
 

@@ -29,4 +29,25 @@ enum SnapZiCanvas {
         /// 两颗腰形按钮叠放时的间距。
         static let gap: CGFloat = 67
     }
+
+    /// 1-3 右侧那一列。136 的圆在 168 的练习环里居中。
+    enum SideRail {
+        static let diameter: CGFloat = 136
+        static let gap: CGFloat = 32
+        static let ring: CGFloat = 168
+        static let center: CGFloat = 111
+        /// 整列（以练习环为准）离屏幕右边。
+        static let columnTrailing: CGFloat = 102
+        /// 学过按钮底边到这一列顶边。
+        static let belowCorner: CGFloat = 64
+
+        static var top: CGFloat {
+            CornerButton.top + CornerButton.diameter + belowCorner
+        }
+
+        /// 136 的圆本身离屏幕右边。
+        static var buttonTrailing: CGFloat {
+            columnTrailing + (ring - diameter) / 2
+        }
+    }
 }

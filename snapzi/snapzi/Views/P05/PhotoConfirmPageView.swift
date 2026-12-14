@@ -9,21 +9,24 @@ struct PhotoConfirmPageView: View {
     @State private var advanceAfterCrop = false
 
     var body: some View {
-        ZStack {
-            AppTheme.paper.ignoresSafeArea()
-            HStack {
+        GeometryReader { geo in
+            let scale = SnapZiCanvas.scale(for: geo.size.width)
+            let button = SnapZiCanvas.SideRail.diameter * scale
+            ZStack(alignment: .topLeading) {
+                AppTheme.paper
                 if let image = captureStore.squareImage {
                     Image(uiImage: image)
                         .resizable()
-                        .scaledToFit()
-                        .frame(maxWidth: 520, maxHeight: 520)
-                        .clipShape(RoundedRectangle(cornerRadius: 16))
-                        .padding(32)
+                        .scaledToFill()
+                        .frame(width: 658 * scale, height: 658 * scale)
+                        .clipShape(RoundedRectangle(cornerRadius: 56 * scale, style: .continuous))
+                        .padding(.leading, 121 * scale)
+                        .padding(.top, 69 * scale)
                 }
-                VStack(spacing: 28) {
+                VStack(spacing: SnapZiCanvas.SideRail.gap * scale) {
                     SnapZiCircleButton(
                         assetName: "IconAgain",
-                        size: 84,
+                        size: button,
                         accessibilityTitle: captureStore.imageIsGenerated ? "再生成" : "重拍"
                     ) {
                         if captureStore.imageIsGenerated {
@@ -31,18 +34,21 @@ struct PhotoConfirmPageView: View {
                         }
                         path.removeLast()
                     }
-                    SnapZiCircleButton(assetName: "IconCorrect", size: 112, accessibilityTitle: "确认") {
+                    SnapZiCircleButton(assetName: "IconCorrect", size: button, accessibilityTitle: "确认") {
                         path.append(SnapZiRoute.photoWordLink(character))
                     }
-                    SnapZiCircleButton(assetName: "IconCut", size: 84, accessibilityTitle: "裁剪") {
+                    SnapZiCircleButton(assetName: "IconCut", size: button, iconInset: 0.12, accessibilityTitle: "裁剪") {
                         guard captureStore.sourceImage ?? captureStore.squareImage != nil else { return }
                         showCropper = true
                     }
                 }
-                .frame(maxHeight: .infinity)
-                .padding(.trailing, 36)
+                .padding(.top, SnapZiCanvas.SideRail.top * scale)
+                .padding(.trailing, SnapZiCanvas.SideRail.buttonTrailing * scale)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             }
+            .frame(width: geo.size.width, height: geo.size.height)
         }
+        .ignoresSafeArea()
         .navigationBarHidden(true)
         .fullScreenCover(isPresented: $showCropper) {
             if let image = captureStore.sourceImage ?? captureStore.squareImage {

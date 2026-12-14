@@ -10,46 +10,53 @@ struct CameraLandscapeView: View {
     @State private var showAI = false
 
     var body: some View {
-        ZStack {
-            AppTheme.paper.ignoresSafeArea()
-            HStack(spacing: 0) {
-                ZStack {
-                    CameraPreviewRepresentable(zoom: $zoom)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(Color.white, lineWidth: 3)
-                        .frame(width: 320, height: 320)
-                        .allowsHitTesting(false)
-                        .overlay {
-                            Text("把东西放进方框里")
-                                .font(.headline)
-                                .foregroundStyle(.white)
-                                .padding(8)
-                                .background(.black.opacity(0.35), in: Capsule())
-                                .offset(y: -190)
-                        }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-                .padding(24)
-                .gesture(MagnificationGesture().onChanged { value in
-                    zoom = min(max(value, 1), 3)
-                })
+        GeometryReader { geo in
+            let scale = SnapZiCanvas.scale(for: geo.size.width)
+            let button = SnapZiCanvas.SideRail.diameter * scale
+            ZStack {
+                AppTheme.paper.ignoresSafeArea()
+                HStack(spacing: 0) {
+                    ZStack {
+                        CameraPreviewRepresentable(zoom: $zoom)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(Color.white, lineWidth: 3)
+                            .frame(width: 320, height: 320)
+                            .allowsHitTesting(false)
+                            .overlay {
+                                Text("把东西放进方框里")
+                                    .font(.headline)
+                                    .foregroundStyle(.white)
+                                    .padding(8)
+                                    .background(.black.opacity(0.35), in: Capsule())
+                                    .offset(y: -190)
+                            }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                    .padding(24)
+                    .padding(.trailing, 30 * scale)
+                    .gesture(MagnificationGesture().onChanged { value in
+                        zoom = min(max(value, 1), 3)
+                    })
 
-                VStack(spacing: 28) {
-                    SnapZiCircleButton(assetName: "IconWrong", size: 84, accessibilityTitle: "取消") {
-                        path.removeLast()
+                    VStack(spacing: SnapZiCanvas.SideRail.gap * scale) {
+                        SnapZiCircleButton(assetName: "IconWrong", size: button, accessibilityTitle: "取消") {
+                            path.removeLast()
+                        }
+                        SnapZiCircleButton(assetName: "IconCamera", size: button, iconInset: 0.15, accessibilityTitle: "拍照") {
+                            NotificationCenter.default.post(name: .snapziCapturePhoto, object: nil)
+                        }
+                        SnapZiCircleButton(assetName: "IconSparkles", size: button, accessibilityTitle: "生图") {
+                            showAI = true
+                        }
                     }
-                    SnapZiCircleButton(assetName: "IconCamera", size: 112, accessibilityTitle: "拍照") {
-                        NotificationCenter.default.post(name: .snapziCapturePhoto, object: nil)
-                    }
-                    SnapZiCircleButton(assetName: "IconSparkles", size: 84, accessibilityTitle: "生图") {
-                        showAI = true
-                    }
+                    .padding(.top, SnapZiCanvas.SideRail.top * scale)
+                    .padding(.trailing, SnapZiCanvas.SideRail.buttonTrailing * scale)
+                    .frame(maxHeight: .infinity, alignment: .top)
                 }
-                .frame(width: 150)
-                .padding(.trailing, 20)
             }
         }
+        .ignoresSafeArea()
         .navigationBarHidden(true)
         .overlay {
             if showAI {

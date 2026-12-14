@@ -1,6 +1,6 @@
 import Foundation
 
-/// 裸字朗读按读音判断。识别器常把读对的音写成同音字，这里认带声调的音节。
+/// 裸字朗读按读音判断。识别器常把读对的音写成同音字，声调也经常丢。不看声调，音节相同就算对。
 enum PronunciationMatch {
     private static let cacheLock = NSLock()
     private static var expectedCache: [String: String] = [:]
@@ -52,7 +52,9 @@ enum PronunciationMatch {
     private static func syllables(in text: String) -> [String] {
         mandarinLatin(text)
             .split { !$0.isLetter }
-            .map { String($0).lowercased() }
+            .map { syllable in
+                syllable.folding(options: .diacriticInsensitive, locale: Locale(identifier: "en_US_POSIX")).lowercased()
+            }
             .filter { !$0.isEmpty }
     }
 

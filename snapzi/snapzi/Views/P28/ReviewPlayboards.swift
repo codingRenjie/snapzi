@@ -14,13 +14,16 @@ struct BalloonBoard: View {
     @State private var startedAt: Date?
     @State private var didEnd = false
 
-    private let balloonHeight: CGFloat = 138
-    private let colors: [BalloonPaint] = [
-        BalloonPaint(fill: Color(red: 1, green: 0.55, blue: 0.58), deep: Color(red: 0.93, green: 0.24, blue: 0.36), stroke: Color(red: 0.72, green: 0.16, blue: 0.28)),
-        BalloonPaint(fill: Color(red: 1, green: 0.86, blue: 0.42), deep: Color(red: 1, green: 0.62, blue: 0.16), stroke: Color(red: 0.78, green: 0.42, blue: 0.08)),
-        BalloonPaint(fill: Color(red: 0.55, green: 0.84, blue: 1), deep: Color(red: 0.18, green: 0.58, blue: 0.95), stroke: Color(red: 0.1, green: 0.38, blue: 0.72)),
-        BalloonPaint(fill: Color(red: 0.62, green: 0.9, blue: 0.52), deep: Color(red: 0.28, green: 0.7, blue: 0.34), stroke: Color(red: 0.16, green: 0.48, blue: 0.22)),
-        BalloonPaint(fill: Color(red: 0.84, green: 0.68, blue: 1), deep: Color(red: 0.58, green: 0.36, blue: 0.92), stroke: Color(red: 0.4, green: 0.22, blue: 0.7)),
+    /// 整张素材，含绳子。身体大约宽 152。
+    private let balloonWidth: CGFloat = 190
+    private let balloonHeight: CGFloat = 282
+    private let balloonImages = [
+        "BalloonYellow",
+        "BalloonRed",
+        "BalloonTeal",
+        "BalloonBlue",
+        "BalloonOrange",
+        "BalloonPink",
     ]
 
     var body: some View {
@@ -61,55 +64,35 @@ struct BalloonBoard: View {
         in size: CGSize,
         screenTop: CGFloat
     ) -> some View {
+        let scale = SnapZiCanvas.scale(for: size.width)
+        let bodyW = balloonWidth * scale
+        let bodyH = balloonHeight * scale
         let glyph = choiceGlyph(choice)
         let slot = lane(index: index)
         let x = size.width * slot.x
         let y = centerY(index: index, elapsed: elapsed, size: size, screenTop: screenTop)
         let phase = elapsed * 1.15 + Double(index) * 0.85
-        let sway = sin(phase) * 10
+        let sway = sin(phase) * 10 * scale
         let tilt = sin(phase) * 5
-        let stringSwing = sin(phase + 0.7) * 14
         let isPopped = popped.contains(choice.id)
         let isFailed = failedID == choice.id
-        let paint = colors[index % colors.count]
+        let imageName = balloonImages[index % balloonImages.count]
+        let glyphOffset = bodyH * -0.13
         return ZStack {
-            BalloonString(swing: stringSwing)
-                .stroke(paint.stroke.opacity(0.55), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                .frame(width: 36, height: 48)
-                .offset(y: balloonHeight / 2 + 18)
-            Ellipse()
-                .fill(
-                    LinearGradient(
-                        colors: [paint.fill, paint.deep],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-                .frame(width: 118, height: balloonHeight)
-                .overlay {
-                    Ellipse()
-                        .fill(.white.opacity(0.72))
-                        .frame(width: 30, height: 16)
-                        .rotationEffect(.degrees(-32))
-                        .offset(x: -24, y: -38)
-                }
-                .clipShape(Ellipse())
-                .overlay {
-                    Ellipse().stroke(paint.stroke, lineWidth: 3.5)
-                }
-                .shadow(color: paint.stroke.opacity(0.22), radius: 5, y: 4)
-            BalloonKnot()
-                .fill(paint.stroke)
-                .frame(width: 16, height: 12)
-                .offset(y: balloonHeight / 2 - 2)
+            Image(imageName)
+                .resizable()
+                .scaledToFit()
+                .frame(width: bodyW, height: bodyH)
             Text(glyph)
-                .font(.system(size: 46, weight: .bold))
+                .font(.system(size: 56 * scale, weight: .bold))
                 .foregroundStyle(.white)
-                .shadow(color: paint.stroke.opacity(0.45), radius: 0, y: 2)
+                .shadow(color: .black.opacity(0.28), radius: 0, y: 2)
+                .offset(y: glyphOffset)
             if isFailed {
                 Image(systemName: "xmark")
-                    .font(.system(size: 54, weight: .bold))
-                    .foregroundStyle(.red)
+                    .font(.system(size: 88 * scale, weight: .bold))
+                    .foregroundStyle(.white)
+                    .offset(y: glyphOffset)
             }
         }
         .rotationEffect(.degrees(tilt), anchor: .bottom)
@@ -149,8 +132,9 @@ struct BalloonBoard: View {
     }
 
     private func centerY(index: Int, elapsed: TimeInterval, size: CGSize, screenTop: CGFloat) -> CGFloat {
-        let start = size.height + balloonHeight
-        let end = screenTop - balloonHeight / 2 - 12
+        let height = balloonHeight * SnapZiCanvas.scale(for: size.width)
+        let start = size.height + height
+        let end = screenTop - height / 2 - 12
         return start + (end - start) * progress(index: index, elapsed: elapsed)
     }
 
@@ -183,38 +167,6 @@ struct BalloonBoard: View {
     }
 }
 
-private struct BalloonPaint {
-    let fill: Color
-    let deep: Color
-    let stroke: Color
-}
-
-private struct BalloonString: Shape {
-    var swing: CGFloat
-
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        path.move(to: CGPoint(x: rect.midX, y: rect.minY))
-        path.addQuadCurve(
-            to: CGPoint(x: rect.midX + swing, y: rect.maxY),
-            control: CGPoint(x: rect.midX - swing * 0.35, y: rect.midY)
-        )
-        return path
-    }
-}
-
-private struct BalloonKnot: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        path.move(to: CGPoint(x: rect.midX, y: rect.minY))
-        path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
-        path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
-        path.addLine(to: CGPoint(x: rect.minX, y: rect.midY))
-        path.closeSubpath()
-        return path
-    }
-}
-
 /// 把字拖到照片上后停在那张照片上。没拖到照片上会弹回，不算答错。
 struct DeliverBoard: View {
     let glyph: String
@@ -222,80 +174,81 @@ struct DeliverBoard: View {
     let failedID: String?
     let succeededID: String?
     let locked: Bool
+    var onAnswering: (Bool) -> Void = { _ in }
     var onFinish: (ReviewChoice) -> Void
 
     @State private var dragOffset: CGSize = .zero
     @State private var frames: [String: CGRect] = [:]
     @State private var tokenRest: CGRect = .zero
-    @State private var hintDown = false
     @State private var didLift = false
 
-    private let tokenSide: CGFloat = 150
-
     var body: some View {
-        ZStack(alignment: .top) {
-            VStack(spacing: 0) {
-                VStack(spacing: 6) {
-                    Color.clear
-                        .frame(width: tokenSide, height: tokenSide)
-                        .overlay {
-                            GeometryReader { proxy in
-                                Color.clear.preference(
-                                    key: DeliverTokenFrameKey.self,
-                                    value: proxy.frame(in: .named("deliver"))
-                                )
-                            }
-                        }
-                    Color.clear.frame(width: tokenSide, height: 40)
-                }
-                .padding(.top, 4)
-                Spacer(minLength: 96)
-                HStack(spacing: 28) {
+        GeometryReader { geo in
+            let scale = SnapZiCanvas.scale(for: geo.size.width)
+            let side = 206 * scale
+            ZStack(alignment: .top) {
+                HStack(spacing: 62 * scale) {
                     ForEach(choices) { choice in
-                        photoTarget(choice)
+                        photoTarget(choice, side: side, scale: scale)
                     }
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.bottom, 36)
-            }
+                .padding(.top, 501 * scale)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
-            VStack(spacing: 6) {
-                token
-                Image(systemName: "arrow.down")
-                    .font(.system(size: 40, weight: .bold))
-                    .foregroundStyle(AppTheme.orange)
-                    .frame(height: 40)
-                    .offset(y: hintDown ? 16 : 0)
-                    .animation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true), value: hintDown)
-                    .opacity(dragOffset == .zero && !locked ? 1 : 0)
+                Color.clear
+                    .frame(width: side, height: side)
+                    .overlay {
+                        GeometryReader { proxy in
+                            Color.clear.preference(
+                                key: DeliverTokenFrameKey.self,
+                                value: proxy.frame(in: .named("deliver"))
+                            )
+                        }
+                    }
+                    .padding(.top, 43 * scale)
+                    .frame(maxWidth: .infinity, alignment: .top)
+
+                token(side: side, scale: scale)
+                    .padding(.top, 43 * scale)
+                    .frame(maxWidth: .infinity, alignment: .top)
+                    .zIndex(2)
             }
-            .padding(.top, 4)
-            .zIndex(2)
+            .coordinateSpace(name: "deliver")
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .coordinateSpace(name: "deliver")
         .onPreferenceChange(DeliverFramesKey.self) { frames = $0 }
         .onPreferenceChange(DeliverTokenFrameKey.self) { tokenRest = $0 }
-        .onAppear {
-            hintDown = true
-        }
     }
 
-    private var token: some View {
-        ZStack {
+    private func token(side: CGFloat, scale: CGFloat) -> some View {
+        let settled = failedID != nil || succeededID != nil
+        let fill: Color = {
+            if succeededID != nil { return Self.markGreen.opacity(0.72) }
+            if failedID != nil { return Self.markRed.opacity(0.72) }
+            return .white
+        }()
+        return ZStack {
             Text(glyph)
-                .font(.system(size: 92, weight: .bold))
+                .font(.system(size: 104 * scale, weight: .bold))
                 .foregroundStyle(.black)
-            if failedID != nil {
-                mark("xmark", color: .red)
-            } else if succeededID != nil {
-                mark("checkmark", color: .green)
+            if succeededID != nil {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 96 * scale, weight: .bold))
+                    .foregroundStyle(.white)
+            } else if failedID != nil {
+                Image(systemName: "xmark")
+                    .font(.system(size: 96 * scale, weight: .bold))
+                    .foregroundStyle(.white)
             }
         }
-        .frame(width: tokenSide, height: tokenSide)
-        .background(.white, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .shadow(color: .black.opacity(0.12), radius: 10, y: 6)
+        .frame(width: side, height: side)
+        .background(fill, in: RoundedRectangle(cornerRadius: 28 * scale, style: .continuous))
+        .overlay {
+            if !settled {
+                RoundedRectangle(cornerRadius: 28 * scale, style: .continuous)
+                    .strokeBorder(AppTheme.hanzi, lineWidth: 8 * scale)
+            }
+        }
+        .shadow(color: .black.opacity(settled ? 0 : 0.12), radius: 10, y: 6)
         .offset(dragOffset)
         .gesture(
             DragGesture(coordinateSpace: .named("deliver"))
@@ -303,6 +256,7 @@ struct DeliverBoard: View {
                     guard !locked else { return }
                     if !didLift, value.translation != .zero {
                         didLift = true
+                        onAnswering(true)
                         FeedbackSound.shared.playTap()
                     }
                     dragOffset = value.translation
@@ -335,13 +289,16 @@ struct DeliverBoard: View {
         }
     }
 
-    private func photoTarget(_ choice: ReviewChoice) -> some View {
-        let side: CGFloat = choices.count >= 3 ? 180 : 220
+    private func photoTarget(_ choice: ReviewChoice, side: CGFloat, scale: CGFloat) -> some View {
+        let showCorrectPlain = failedID != nil && choice.isCorrect && choice.id != failedID
         return ZStack {
             photoFace(choice, side: side)
+            if showCorrectPlain {
+                Self.markGreen.opacity(0.72)
+            }
         }
         .frame(width: side, height: side)
-        .background(.white, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 28 * scale, style: .continuous))
         .overlay {
             GeometryReader { proxy in
                 Color.clear.preference(
@@ -358,20 +315,14 @@ struct DeliverBoard: View {
             Image(uiImage: image)
                 .resizable()
                 .scaledToFill()
-                .frame(width: side - 16, height: side - 16)
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .frame(width: side, height: side)
         } else {
-            AppTheme.card.frame(width: side - 16, height: side - 16)
+            AppTheme.card.frame(width: side, height: side)
         }
     }
 
-    private func mark(_ systemName: String, color: Color) -> some View {
-        Image(systemName: systemName)
-            .font(.system(size: 64, weight: .bold))
-            .foregroundStyle(color)
-            .frame(width: tokenSide, height: tokenSide)
-            .background(.white.opacity(0.82))
-    }
+    private static let markGreen = Color(red: 114.0 / 255, green: 185.0 / 255, blue: 99.0 / 255)
+    private static let markRed = Color(red: 208.0 / 255, green: 77.0 / 255, blue: 61.0 / 255)
 
     private func choice(at point: CGPoint) -> ReviewChoice? {
         guard let id = frames.first(where: { $0.value.contains(point) })?.key else { return nil }

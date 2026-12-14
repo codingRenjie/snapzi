@@ -1,171 +1,318 @@
 import SwiftUI
 
-/// 生图等待时的小恐龙。点一下跳起来，绊到了继续跑。照片一到，这个画面会直接卸掉。
+/// 生图等待时的小恐龙。灰色方块像素，点一下跳起来，绊到仙人掌会顿一下。照片一到，这个画面会直接卸掉。
 struct DinoWaitGame: View {
     @State private var jumpStart: TimeInterval?
     @State private var stumbleUntil: TimeInterval = 0
     @State private var stumbledIDs: Set<Int> = []
-    @State private var hasJumped = false
 
-    private let jumpDuration = 0.64
+    private let jumpDuration = 0.58
 
     var body: some View {
-        TimelineView(.animation) { timeline in
-            let time = timeline.date.timeIntervalSinceReferenceDate
-            GeometryReader { geo in
-                let height = jumpHeight(at: time)
-                let rocks = obstacles(at: time, width: geo.size.width)
-                let dinoX = geo.size.width * 0.18
-                ZStack(alignment: .bottomLeading) {
-                    Rectangle()
-                        .fill(Color.black.opacity(0.55))
-                        .frame(height: 4)
-
-                    Ellipse()
-                        .fill(Color.black.opacity(0.22))
-                        .frame(width: max(26, 64 - height * 0.22), height: 12)
-                        .offset(x: dinoX + 22, y: -2)
-
-                    ForEach(rocks) { rock in
-                        WaitRock()
-                            .offset(x: rock.x)
-                    }
-
-                    WaitDino(time: time, stumble: stumbleAmount(at: time))
-                        .offset(x: dinoX, y: -height)
+        GeometryReader { geo in
+            let scale = geo.size.width / 1153
+            let pixel = 2.5 * scale
+            TimelineView(.animation) { timeline in
+                let time = timeline.date.timeIntervalSinceReferenceDate
+                Canvas { context, size in
+                    draw(context: &context, size: size, time: time, scale: scale, pixel: pixel)
                 }
-                .padding(.bottom, 28)
                 .contentShape(Rectangle())
                 .onTapGesture {
-                    jump(at: time, height: height)
+                    jump(at: time, scale: scale, pixel: pixel)
                 }
                 .onChange(of: time) { _, time in
-                    guard geo.size.width > 100 else { return }
-                    collide(at: time, jump: height, dinoX: dinoX, rocks: rocks)
+                    collide(at: time, size: geo.size, scale: scale, pixel: pixel)
                 }
             }
         }
     }
 
-    private func jump(at time: TimeInterval, height: CGFloat) {
-        guard height < 8 else { return }
+    private func draw(context: inout GraphicsContext, size: CGSize, time: TimeInterval, scale: CGFloat, pixel: CGFloat) {
+        let groundTop = size.height - 56 * scale
+        let scroll = (CGFloat(time) * 170 * scale / pixel).rounded(.down) * pixel
+        let jumping = jumpHeight(at: time, scale: scale, pixel: pixel)
+        let stumbling = stumbleAmount(at: time) > 0
+
+        drawClouds(context: &context, size: size, scroll: scroll * 0.28, scale: scale, pixel: pixel)
+        drawGround(context: &context, size: size, groundTop: groundTop, scroll: scroll, scale: scale, pixel: pixel)
+
+        let rocks = obstacles(at: scroll, scale: scale)
+        for rock in rocks {
+            let sprite = rock.cluster ? PixelSprites.cluster : PixelSprites.smallCactus
+            let origin = CGPoint(
+                x: rock.x,
+                y: groundTop - CGFloat(sprite.count) * pixel
+            )
+            stamp(sprite, at: origin, pixel: pixel, color: PixelSprites.ink, into: &context)
+        }
+
+        let dino = jumping > pixel ? PixelSprites.dinoJump : (legFrame(at: time, moving: !stumbling) ? PixelSprites.dinoRunA : PixelSprites.dinoRunB)
+        let sink = stumbling ? pixel * 2 : 0
+        let dinoX = 520 * scale
+        // 脚在第 22 行，踩在地平线上。
+        let origin = CGPoint(x: dinoX, y: groundTop - 22 * pixel + sink - jumping)
+        stamp(dino, at: origin, pixel: pixel, color: PixelSprites.ink, into: &context)
+    }
+
+    private func drawClouds(context: inout GraphicsContext, size: CGSize, scroll: CGFloat, scale: CGFloat, pixel: CGFloat) {
+        let sprite = PixelSprites.cloud
+        let width = CGFloat(sprite[0].count) * pixel
+        let span = size.width + width + 80 * scale
+        let starts = [427 * scale, 996 * scale]
+        for start in starts {
+            var x = start - scroll
+            x = x.truncatingRemainder(dividingBy: span)
+            if x < -width { x += span }
+            let origin = CGPoint(x: x, y: 48 * scale)
+            stamp(sprite, at: origin, pixel: pixel, color: PixelSprites.cloudInk, into: &context)
+        }
+    }
+
+    private func drawGround(context: inout GraphicsContext, size: CGSize, groundTop: CGFloat, scroll: CGFloat, scale: CGFloat, pixel: CGFloat) {
+        let tile = Array(PixelSprites.groundTile)
+        let count = tile.count
+        let inset = 28 * scale
+        var x = inset
+        let startIndex = Int((scroll / pixel).rounded(.down))
+        var column = 0
+        while x < size.width - inset {
+            let mark = tile[(startIndex + column) % count]
+            if mark != "." {
+                let tall = mark == "^"
+                let rect = CGRect(x: x, y: groundTop - (tall ? pixel * 2 : pixel), width: pixel + 0.35, height: tall ? pixel * 2 : pixel)
+                context.fill(Path(rect), with: .color(PixelSprites.ink))
+            }
+            x += pixel
+            column += 1
+        }
+    }
+
+    private func stamp(_ sprite: [String], at origin: CGPoint, pixel: CGFloat, color: Color, into context: inout GraphicsContext) {
+        let ox = (origin.x / pixel).rounded(.down) * pixel
+        let oy = (origin.y / pixel).rounded(.down) * pixel
+        for (y, row) in sprite.enumerated() {
+            for (x, ch) in row.enumerated() where ch != "." {
+                let rect = CGRect(
+                    x: ox + CGFloat(x) * pixel,
+                    y: oy + CGFloat(y) * pixel,
+                    width: pixel + 0.35,
+                    height: pixel + 0.35
+                )
+                let fill: Color = ch == "o" ? .white : color
+                context.fill(Path(rect), with: .color(fill))
+            }
+        }
+    }
+
+    private func legFrame(at time: TimeInterval, moving: Bool) -> Bool {
+        guard moving else { return true }
+        return Int(time / 0.14) % 2 == 0
+    }
+
+    private func jump(at time: TimeInterval, scale: CGFloat, pixel: CGFloat) {
+        guard jumpHeight(at: time, scale: scale, pixel: pixel) < pixel * 2 else { return }
         jumpStart = time
-        hasJumped = true
         FeedbackSound.shared.playTap()
     }
 
-    private func jumpHeight(at time: TimeInterval) -> CGFloat {
+    private func jumpHeight(at time: TimeInterval, scale: CGFloat, pixel: CGFloat) -> CGFloat {
         guard let jumpStart else { return 0 }
         let elapsed = time - jumpStart
         guard elapsed >= 0, elapsed < jumpDuration else { return 0 }
-        return sin(elapsed / jumpDuration * .pi) * 150
+        let height = sin(elapsed / jumpDuration * .pi) * 112 * scale
+        return (height / pixel).rounded(.down) * pixel
     }
 
     private func stumbleAmount(at time: TimeInterval) -> CGFloat {
         let remaining = stumbleUntil - time
         guard remaining > 0 else { return 0 }
-        let progress = 1 - remaining / 0.38
-        return sin(min(1, max(0, progress)) * .pi)
+        return remaining / 0.36
     }
 
-    private func obstacles(at time: TimeInterval, width: CGFloat) -> [WaitObstacle] {
-        let speed: CGFloat = 240
-        let spacing: CGFloat = 540
-        let lead = CGFloat(time) * speed
-        let first = Int(floor(lead / spacing)) - 1
-        return (0..<5).compactMap { offset in
+    private struct Rock {
+        var id: Int
+        var x: CGFloat
+        var cluster: Bool
+    }
+
+    private func obstacles(at scroll: CGFloat, scale: CGFloat) -> [Rock] {
+        let spacing = 285 * scale
+        let first = Int(floor(scroll / spacing)) - 1
+        return (0..<6).map { offset in
             let id = first + offset
-            let x = width + 40 - (lead - CGFloat(id) * spacing)
-            guard x > -80, x < width + 80 else { return nil }
-            return WaitObstacle(id: id, x: x)
+            let x = 113 * scale + CGFloat(id) * spacing - scroll
+            return Rock(id: id, x: x, cluster: id % 2 == 1)
         }
     }
 
-    private func collide(at time: TimeInterval, jump: CGFloat, dinoX: CGFloat, rocks: [WaitObstacle]) {
-        guard jump < 62, time >= stumbleUntil else { return }
-        let dinoLeft = dinoX + 24
-        let dinoRight = dinoX + 96
-        for rock in rocks where !stumbledIDs.contains(rock.id) {
-            let overlaps = dinoRight > rock.x + 10 && dinoLeft < rock.x + 40
-            guard overlaps else { continue }
+    private func collide(at time: TimeInterval, size: CGSize, scale: CGFloat, pixel: CGFloat) {
+        guard size.width > 100 else { return }
+        let jump = jumpHeight(at: time, scale: scale, pixel: pixel)
+        guard time >= stumbleUntil else { return }
+        let scroll = (CGFloat(time) * 170 * scale / pixel).rounded(.down) * pixel
+        let dinoLeft = 520 * scale + 8 * pixel
+        let dinoRight = 520 * scale + 22 * pixel
+        for rock in obstacles(at: scroll, scale: scale) where !stumbledIDs.contains(rock.id) {
+            let sprite = rock.cluster ? PixelSprites.cluster : PixelSprites.smallCactus
+            let cactusHeight = CGFloat(sprite.count) * pixel
+            guard jump < cactusHeight * 0.62 else { continue }
+            let cactusLeft = rock.x + pixel
+            let cactusRight = rock.x + CGFloat(sprite[0].count - 1) * pixel
+            guard dinoRight > cactusLeft, dinoLeft < cactusRight else { continue }
             stumbledIDs.insert(rock.id)
-            stumbleUntil = time + 0.38
+            stumbleUntil = time + 0.36
             return
         }
     }
 }
 
-private struct WaitObstacle: Identifiable {
-    let id: Int
-    let x: CGFloat
-}
+private enum PixelSprites {
+    static let ink = Color(red: 73.0 / 255, green: 73.0 / 255, blue: 73.0 / 255)
+    static let cloudInk = Color(white: 0.74)
 
-private struct WaitDino: View {
-    var time: TimeInterval
-    var stumble: CGFloat
+    /// `#` 是灰块，`o` 是眼睛，`.` 空。每行 24 格。
+    static let dinoRunA = [
+        "........................",
+        "...............########.",
+        "...............########.",
+        "...............##o#####.",
+        "...............#####....",
+        "...............########.",
+        "...............########.",
+        "..............########..",
+        "............##########..",
+        "##........###########...",
+        "##......##############..",
+        "#####.#############.##..",
+        ".##################.....",
+        ".##################.....",
+        "...################.....",
+        "......#############.....",
+        "......#############.....",
+        ".........##...##........",
+        ".........##...##........",
+        ".........##...##........",
+        "........###...##........",
+        "..............###.......",
+        "........................",
+        "........................",
+    ]
 
-    var body: some View {
-        let step = sin(time * 14) * (1 - stumble)
-        ZStack(alignment: .bottom) {
-            Capsule()
-                .fill(AppTheme.orangeDark)
-                .frame(width: 40, height: 14)
-                .rotationEffect(.degrees(24))
-                .offset(x: -34, y: -30)
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(AppTheme.orange)
-                .frame(width: 82, height: 46)
-                .offset(y: -20)
-            Capsule()
-                .fill(Color.white.opacity(0.9))
-                .frame(width: 34, height: 16)
-                .offset(x: 8, y: -26)
-            Circle()
-                .fill(AppTheme.orange)
-                .frame(width: 42, height: 42)
-                .offset(x: 34, y: -54)
-            Capsule()
-                .fill(AppTheme.orangeDark)
-                .frame(width: 18, height: 12)
-                .offset(x: 52, y: -48)
-            Circle()
-                .fill(Color.white)
-                .frame(width: 12, height: 12)
-                .offset(x: 42, y: -64)
-            Circle()
-                .fill(Color.black)
-                .frame(width: 5, height: 5)
-                .offset(x: 44, y: -64)
-            Capsule()
-                .fill(AppTheme.orangeDark)
-                .frame(width: 11, height: 24)
-                .offset(x: -6, y: step * 7)
-            Capsule()
-                .fill(AppTheme.orangeDark)
-                .frame(width: 11, height: 24)
-                .offset(x: 16, y: -step * 7)
-        }
-        .frame(width: 110, height: 96, alignment: .bottom)
-        .rotationEffect(.degrees(stumble * -18), anchor: .bottom)
-        .offset(y: stumble * 8)
-    }
-}
+    static let dinoRunB = [
+        "........................",
+        "...............########.",
+        "...............########.",
+        "...............##o#####.",
+        "...............#####....",
+        "...............########.",
+        "...............########.",
+        "..............########..",
+        "............##########..",
+        "##........###########...",
+        "##......##############..",
+        "#####.#############.##..",
+        ".##################.....",
+        ".##################.....",
+        "...################.....",
+        "......#############.....",
+        "......#############.....",
+        "........##.....##.......",
+        "........##.....##.......",
+        "........##.....###......",
+        "........##..............",
+        "........###.............",
+        "........................",
+        "........................",
+    ]
 
-private struct WaitRock: View {
-    var body: some View {
-        ZStack(alignment: .bottom) {
-            Capsule()
-                .fill(Color.black.opacity(0.55))
-                .frame(width: 16, height: 46)
-                .offset(x: -12)
-            Capsule()
-                .fill(Color.black.opacity(0.72))
-                .frame(width: 20, height: 62)
-            Capsule()
-                .fill(Color.black.opacity(0.55))
-                .frame(width: 14, height: 36)
-                .offset(x: 12)
-        }
-        .frame(width: 48, height: 68, alignment: .bottom)
-    }
+    static let dinoJump = [
+        "........................",
+        "...............########.",
+        "...............########.",
+        "...............##o#####.",
+        "...............#####....",
+        "...............########.",
+        "...............########.",
+        "..............########..",
+        "............##########..",
+        "##........###########...",
+        "##......##############..",
+        "#####.#############.##..",
+        ".##################.....",
+        ".##################.....",
+        "...################.....",
+        "......#############.....",
+        "......##.....##.........",
+        "......##.....##.........",
+        "........................",
+        "........................",
+        "........................",
+        "........................",
+        "........................",
+        "........................",
+    ]
+
+    static let smallCactus = [
+        "...##...",
+        "...##...",
+        "##.##...",
+        "##.##...",
+        "#####...",
+        "#####.##",
+        "...##.##",
+        "...#####",
+        "...#####",
+        "...##...",
+        "...##...",
+        "...##...",
+        "...##...",
+        "...##...",
+        "...##...",
+        "...##...",
+        "...##...",
+        "...##...",
+    ]
+
+    static let cluster = [
+        "........................................",
+        "........................................",
+        ".....###.......................###......",
+        ".....###.......................###......",
+        ".....###.......................###......",
+        ".##..###.......................###......",
+        ".##..###......###..............###..##..",
+        ".##..###......###..............###..##..",
+        ".#######......###..............###..##..",
+        ".#######......###..##..........#######..",
+        ".....###......###..##..........#######..",
+        ".....###......###..##..........###......",
+        ".....###......#######..##......###......",
+        ".....###......#######..##......###......",
+        ".....###......###....####......###......",
+        ".....###......###....######....###......",
+        ".....###......###....######....###......",
+        ".....###......###....######....###......",
+        ".....###......###......####....###......",
+        ".....###......###......##......###......",
+        ".....###......###......##......###......",
+        ".....###......###......##......###......",
+        ".....###......###......##......###......",
+        ".....###......###......##......###......",
+        ".....###......###......##......###......",
+        ".....###......###......##......###......",
+    ]
+
+    static let cloud = [
+        ".......cccccc...........",
+        "....ccc......ccc........",
+        "..cc............cc......",
+        ".c................c.....",
+        "..cc............cc......",
+        "....ccc......ccc........",
+        ".......cccccc...........",
+    ]
+
+    /// `#` 地面，`^` 高出一格的小土包，`.` 断开。
+    static let groundTile = "##..#...##....#..##...#....##..^...#...##.....#..##...#.."
 }
