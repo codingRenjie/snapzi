@@ -12,6 +12,10 @@ struct CharacterIntroView: View {
     @State private var showPhotos = false
     @State private var emphasized: Int?
     @State private var interactive = false
+    @State private var paipaiRun = 0
+    @State private var paipaiLanded = false
+    @State private var introToken = 0
+    @State private var activeGate: SpeakGate?
 
     init(path: Binding<NavigationPath>, character: String) {
         _path = path
@@ -26,43 +30,66 @@ struct CharacterIntroView: View {
     var body: some View {
         GeometryReader { geo in
             let scale = SnapZiCanvas.scale(for: geo.size.width)
-            HStack(spacing: 0) {
-                yellowSide(scale: scale)
-                    .frame(width: geo.size.width * SnapZiCanvas.yellowShare)
-                paperSide(scale: scale)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            ZStack(alignment: .topLeading) {
+                HStack(alignment: .top, spacing: 0) {
+                    yellowSide(scale: scale, panelWidth: geo.size.width * SnapZiCanvas.yellowShare)
+                        .frame(
+                            width: geo.size.width * SnapZiCanvas.yellowShare,
+                            height: geo.size.height,
+                            alignment: .top
+                        )
+                    paperSide(scale: scale)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: geo.size.height)
+                }
+                SnapZiCircleButton(
+                    assetName: "IconBack",
+                    size: SnapZiCanvas.CornerButton.diameter * scale,
+                    accessibilityTitle: "返回"
+                ) {
+                    SpeechService.shared.stop(screen: .intro)
+                    path.removeLast()
+                }
+                .padding(.top, SnapZiCanvas.CornerButton.top * scale)
+                .padding(.leading, SnapZiCanvas.CornerButton.edge * scale)
             }
         }
         .ignoresSafeArea()
         .navigationBarHidden(true)
+        .onAppear { paipaiRun += 1 }
         .task { await runTour() }
         .onDisappear {
             SpeechService.shared.stop(screen: .intro)
         }
     }
 
-    private func yellowSide(scale: CGFloat) -> some View {
-        ZStack(alignment: .topLeading) {
+    private func yellowSide(scale: CGFloat, panelWidth: CGFloat) -> some View {
+        let side = PaipaiHop.side(scale) * (1250.0 / 1374.0)
+        return ZStack(alignment: .topLeading) {
             AppTheme.mascot
             VStack(spacing: 0) {
-                Color.clear.frame(height: 72 * scale)
+                Color.clear.frame(height: 102 * scale)
                 characterMark(scale: scale)
-                Spacer(minLength: 16 * scale)
-                PaipaiSlot(pose: "chin")
-                    .frame(width: 380 * scale, height: 360 * scale)
-                Spacer(minLength: 16 * scale)
+                Spacer(minLength: 8 * scale)
+                PaipaiEntrance(
+                    scale: scale,
+                    side: side,
+                    panelWidth: panelWidth,
+                    kind: .hop,
+                    runID: paipaiRun,
+                    ground: 1709.0 / 2048,
+                    opaqueRight: 1754.0 / 2048,
+                    hit: .chin,
+                    onTap: { replayCharacterLine() },
+                    landed: $paipaiLanded
+                ) {
+                    ChinPaipaiLayers(scale: scale, landed: paipaiLanded)
+                }
+                .offset(y: -25 * scale)
+                .allowsHitTesting(interactive)
+                Spacer(minLength: 8 * scale)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            SnapZiCircleButton(
-                assetName: "IconBack",
-                size: SnapZiCanvas.CornerButton.diameter * scale,
-                accessibilityTitle: "返回"
-            ) {
-                SpeechService.shared.stop(screen: .intro)
-                path.removeLast()
-            }
-            .padding(.top, SnapZiCanvas.CornerButton.top * scale)
-            .padding(.leading, SnapZiCanvas.CornerButton.edge * scale)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
     }
 
@@ -140,20 +167,39 @@ struct CharacterIntroView: View {
         .animation(.easeInOut(duration: 0.16), value: emphasized)
     }
 
+    /// 和进页时同一句：字，停 0.5 秒，这个字是字，停 0.5 秒，字。
+    private func replayCharacterLine() {
+        guard interactive else { return }
+        introToken += 1
+        let token = introToken
+        Task { await speakCharacterLines(token: token) }
+    }
+
+    private func speakCharacterLines(token: Int) async {
+        await speak(character, token: token)
+        if await paused(500, token: token) { return }
+        await speak("这个字是\(character)", token: token)
+        if await paused(500, token: token) { return }
+        await speak(character, token: token)
+    }
+
     private func runTour() async {
+        let token = introToken
         var pool = photos
         if pool.isEmpty {
             await Task.yield()
             pool = photos
         }
+        guard token == introToken else { return }
         chosen = Self.pick(from: pool)
 
-        await speak(character)
-        if await paused(500) { return }
-        await speak("这个字是\(character)")
-        if await paused(500) { return }
-        await speak(character)
+        await speakCharacterLines(token: token)
         if Task.isCancelled { return }
+        if token != introToken {
+            interactive = true
+            if !chosen.isEmpty { showPhotos = true }
+            return
+        }
 
         guard !chosen.isEmpty else {
             interactive = true
@@ -163,15 +209,25 @@ struct CharacterIntroView: View {
         withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
             showPhotos = true
         }
-        if await paused(400) { return }
+        if await paused(400, token: token) {
+            if token != introToken { interactive = true }
+            return
+        }
 
         for index in chosen.indices {
             if Task.isCancelled { return }
+            if token != introToken {
+                interactive = true
+                return
+            }
             pulse(index)
-            await speak(chosen[index].wordPhrase)
-            if index < chosen.count - 1, await paused(700) { return }
+            await speak(chosen[index].wordPhrase, token: token)
+            if index < chosen.count - 1, await paused(700, token: token) {
+                if token != introToken { interactive = true }
+                return
+            }
         }
-        if Task.isCancelled { return }
+        if Task.isCancelled || token != introToken { return }
         interactive = true
     }
 
@@ -185,9 +241,11 @@ struct CharacterIntroView: View {
         }
     }
 
-    private func speak(_ text: String) async {
-        if Task.isCancelled { return }
+    private func speak(_ text: String, token: Int) async {
+        if Task.isCancelled || token != introToken { return }
+        activeGate?.finish()
         let gate = SpeakGate()
+        activeGate = gate
         await withTaskCancellationHandler {
             SpeechService.shared.speak(text, screen: .intro, onFinish: {
                 gate.finish()
@@ -201,11 +259,11 @@ struct CharacterIntroView: View {
         }
     }
 
-    /// 被返回打断时返回 true。
-    private func paused(_ milliseconds: Int) async -> Bool {
+    /// 被返回或重新点拍拍打断时返回 true。
+    private func paused(_ milliseconds: Int, token: Int) async -> Bool {
         do {
             try await Task.sleep(for: .milliseconds(milliseconds))
-            return Task.isCancelled
+            return Task.isCancelled || token != introToken
         } catch {
             return true
         }
@@ -244,4 +302,95 @@ private final class SpeakGate: @unchecked Sendable {
         lock.unlock()
         pending?.resume()
     }
+}
+
+/// 1-4 落稳后：快门呼吸，眼睛偶尔眨一下，托腮的手掌绕手腕轻转。
+private struct ChinPaipaiLayers: View {
+    var scale: CGFloat
+    var landed: Bool
+
+    @State private var shutterScale: CGFloat = 1
+    @State private var blinking = false
+    @State private var handAngle: Double = 0
+
+    var body: some View {
+        ZStack {
+            Image(blinking ? "PaipaiChinBodyBlink" : "PaipaiChinBody")
+                .resizable()
+                .scaledToFit()
+            Image("PaipaiChinHand")
+                .resizable()
+                .scaledToFit()
+                .rotationEffect(.degrees(landed ? handAngle : 0), anchor: Self.wristAnchor)
+            Image("PaipaiChinShutter")
+                .resizable()
+                .scaledToFit()
+                .scaleEffect(landed ? shutterScale : 1, anchor: Self.shutterAnchor)
+        }
+        .task(id: landed) {
+            guard landed else {
+                shutterScale = 1
+                blinking = false
+                handAngle = 0
+                return
+            }
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask { @MainActor in await breathe() }
+                group.addTask { @MainActor in await blinkLoop() }
+                group.addTask { @MainActor in await swingHand() }
+            }
+        }
+    }
+
+    private func breathe() async {
+        var big = true
+        while !Task.isCancelled {
+            withAnimation(.easeInOut(duration: 1.2)) {
+                shutterScale = big ? 1.3 : 0.9
+            }
+            big.toggle()
+            do {
+                try await Task.sleep(for: .seconds(1.2))
+            } catch {
+                return
+            }
+        }
+    }
+
+    private func blinkLoop() async {
+        while !Task.isCancelled {
+            let wait = Double.random(in: 1...3)
+            do {
+                try await Task.sleep(for: .seconds(wait))
+            } catch {
+                return
+            }
+            blinking = true
+            do {
+                try await Task.sleep(for: .milliseconds(120))
+            } catch {
+                return
+            }
+            blinking = false
+        }
+    }
+
+    private func swingHand() async {
+        var dir = -8.0
+        while !Task.isCancelled {
+            withAnimation(.easeInOut(duration: 0.9)) {
+                handAngle = dir
+            }
+            dir = dir == -8 ? 8 : -8
+            do {
+                try await Task.sleep(for: .seconds(0.9))
+            } catch {
+                return
+            }
+        }
+    }
+
+    /// chin-layers.md：快门中心、手腕支点。
+    private static let shutterAnchor = UnitPoint(x: 1352.0 / 2048, y: 484.5 / 2048)
+    private static let wristAnchor = UnitPoint(x: 569.0 / 2048, y: 1316.0 / 2048)
 }

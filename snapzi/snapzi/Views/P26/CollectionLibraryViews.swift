@@ -6,6 +6,8 @@ struct CharacterLibraryView: View {
     @Binding var path: NavigationPath
     @State private var selected: String?
     @State private var showNeedPickAlert = false
+    @State private var paipaiRun = 0
+    @State private var paipaiLanded = false
 
     var body: some View {
         let mastered = CharacterProgressStore.masteredCharacters(in: modelContext)
@@ -13,11 +15,12 @@ struct CharacterLibraryView: View {
             let scale = SnapZiCanvas.scale(for: geo.size.width)
             let yellowWidth = geo.size.width * SnapZiCanvas.yellowShare
             ZStack(alignment: .bottom) {
-                HStack(spacing: 0) {
-                    learnedSide(masteredCount: mastered.count, scale: scale)
-                        .frame(width: yellowWidth)
+                HStack(alignment: .top, spacing: 0) {
+                    learnedSide(masteredCount: mastered.count, scale: scale, panelWidth: yellowWidth)
+                        .frame(width: yellowWidth, height: geo.size.height)
                     characterSide(mastered: mastered, scale: scale)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: geo.size.height)
                 }
                 HStack(spacing: 0) {
                     ReviewLaunchButton(
@@ -58,29 +61,49 @@ struct CharacterLibraryView: View {
                 FeedbackSound.shared.playTap()
             }
         }
+        .onAppear {
+            paipaiRun += 1
+        }
         .onDisappear {
+            paipaiRun = 0
             SpeechService.shared.stop(screen: .library)
         }
     }
 
-    private func learnedSide(masteredCount: Int, scale: CGFloat) -> some View {
-        ZStack(alignment: .topLeading) {
+    private func learnedSide(masteredCount: Int, scale: CGFloat, panelWidth: CGFloat) -> some View {
+        // 开心这张身体占满更多画面。同一边长时大约高出 18%，缩到举机身体的高度。
+        let side = PaipaiHop.side(scale) * (1250.0 / 1479.0)
+        let ground: CGFloat = 1753.0 / 2048
+        let buttonClear = (SnapZiCanvas.Pill.height + SnapZiCanvas.CornerButton.top + 10) * scale
+        // 接地线停在「开始复习」上方，图里接地线以下的空白可以伸进按钮区。
+        let bottomPad = buttonClear + 16 * scale - side * (1 - ground)
+        return ZStack(alignment: .topLeading) {
             AppTheme.mascot
-            VStack(spacing: 18 * scale) {
-                HStack(alignment: .firstTextBaseline, spacing: 8 * scale) {
-                    Text("你已经学了")
-                        .font(.system(size: 22 * scale, weight: .bold))
-                    Text("\(masteredCount)")
-                        .font(.system(size: 72 * scale, weight: .black))
-                    Text("个字")
-                        .font(.system(size: 22 * scale, weight: .bold))
-                }
+            Text("你学了\(masteredCount)个字")
+                .font(.system(size: 72 * scale, weight: .black))
                 .foregroundStyle(.black)
-                PaipaiSlot(pose: "cheer")
-                    .frame(width: 280 * scale, height: 230 * scale)
+                .lineLimit(1)
+                .minimumScaleFactor(0.4)
+                .frame(maxWidth: .infinity)
+                .padding(.top, (SnapZiCanvas.CornerButton.top + 96) * scale)
+            PaipaiEntrance(
+                scale: scale,
+                side: side,
+                panelWidth: panelWidth,
+                runID: paipaiRun,
+                ground: ground,
+                opaqueRight: 1782.0 / 2048,
+                hit: .cheer,
+                onTap: {
+                    SpeechService.shared.speak("你学了\(masteredCount)个字", screen: .library)
+                },
+                landed: $paipaiLanded
+            ) {
+                CheerPaipaiLayers(scale: scale, landed: paipaiLanded)
             }
-            .padding(.bottom, (SnapZiCanvas.Pill.height + SnapZiCanvas.CornerButton.top + 10) * scale)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(width: side, height: side)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .padding(.bottom, max(0, bottomPad))
             SnapZiCircleButton(
                 assetName: "IconHome",
                 size: SnapZiCanvas.CornerButton.diameter * scale,
@@ -131,4 +154,73 @@ struct CharacterLibraryView: View {
             }
         }
     }
+}
+
+/// 1-5 落稳后的局部动作：快门呼吸，两团腮红一起上下抖。
+private struct CheerPaipaiLayers: View {
+    var scale: CGFloat
+    var landed: Bool
+
+    @State private var shutterScale: CGFloat = 1
+    @State private var blushShift: CGFloat = 0
+
+    var body: some View {
+        ZStack {
+            Image("PaipaiCheerBody")
+                .resizable()
+                .scaledToFit()
+            Image("PaipaiCheerBlush")
+                .resizable()
+                .scaledToFit()
+                .offset(y: landed ? blushShift * 8 * scale : 0)
+            Image("PaipaiCheerShutter")
+                .resizable()
+                .scaledToFit()
+                .scaleEffect(landed ? shutterScale : 1, anchor: Self.shutterAnchor)
+        }
+        .task(id: landed) {
+            guard landed else {
+                shutterScale = 1
+                blushShift = 0
+                return
+            }
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask { @MainActor in await breathe() }
+                group.addTask { @MainActor in await jiggle() }
+            }
+        }
+    }
+
+    private func breathe() async {
+        var big = true
+        while !Task.isCancelled {
+            withAnimation(.easeInOut(duration: 1.2)) {
+                shutterScale = big ? 1.3 : 0.9
+            }
+            big.toggle()
+            do {
+                try await Task.sleep(for: .seconds(1.2))
+            } catch {
+                return
+            }
+        }
+    }
+
+    private func jiggle() async {
+        var dir: CGFloat = -1
+        while !Task.isCancelled {
+            withAnimation(.easeInOut(duration: 0.55)) {
+                blushShift = dir
+            }
+            dir = dir == -1 ? 1 : -1
+            do {
+                try await Task.sleep(for: .seconds(0.55))
+            } catch {
+                return
+            }
+        }
+    }
+
+    /// cheer-layers.md 里的快门中心。
+    private static let shutterAnchor = UnitPoint(x: 1336.0 / 2048, y: 433.0 / 2048)
 }

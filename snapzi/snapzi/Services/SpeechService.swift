@@ -1,6 +1,7 @@
 import AVFoundation
 
 enum SpeechScreen {
+    case home
     case keyword
     case library
     case hub

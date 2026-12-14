@@ -6,18 +6,19 @@ struct HomePageView: View {
     var body: some View {
         GeometryReader { geo in
             let scale = SnapZiCanvas.scale(for: geo.size.width)
-            HStack(spacing: 0) {
-                mascotPanel(scale: scale)
-                    .frame(width: geo.size.width * SnapZiCanvas.yellowShare)
+            HStack(alignment: .top, spacing: 0) {
+                mascotPanel(scale: scale, panelWidth: geo.size.width * SnapZiCanvas.yellowShare)
+                    .frame(width: geo.size.width * SnapZiCanvas.yellowShare, height: geo.size.height)
                 actionPanel(scale: scale)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: geo.size.height)
             }
         }
         .ignoresSafeArea()
         .navigationBarHidden(true)
     }
 
-    private func mascotPanel(scale: CGFloat) -> some View {
+    private func mascotPanel(scale: CGFloat, panelWidth: CGFloat) -> some View {
         ZStack {
             AppTheme.mascot
             VStack(spacing: 0) {
@@ -29,12 +30,12 @@ struct HomePageView: View {
                 Text("一起拍照片识字吧")
                     .font(.system(size: 42 * scale, weight: .bold))
                 Spacer(minLength: 40 * scale)
-                PaipaiSlot(pose: "camera")
-                    .frame(width: 408 * scale, height: 401 * scale)
+                HomePaipaiView(scale: scale, panelWidth: panelWidth, isHome: path.isEmpty)
+                    .frame(width: HomePaipaiView.side(scale), height: HomePaipaiView.side(scale))
                 Spacer(minLength: 24 * scale)
             }
             .foregroundStyle(.black)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
     }
 

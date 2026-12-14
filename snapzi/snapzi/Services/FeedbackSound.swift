@@ -40,6 +40,7 @@ final class FeedbackSound {
     }
 
     private var players: [Cue: AVAudioPlayer] = [:]
+    private var cheerPlayers: [String: AVAudioPlayer] = [:]
     private var active: AVAudioPlayer?
     private var token = 0
     private var lastStrokeTick: ContinuousClock.Instant?
@@ -111,6 +112,32 @@ final class FeedbackSound {
 
     func playCelebration() {
         play(.celebration)
+    }
+
+    /// 庆祝声的长度。用来等它播完再允许点拍拍。
+    var celebrationDuration: TimeInterval {
+        players[.celebration]?.duration ?? 1.4
+    }
+
+    /// 5-1、5-2 的庆祝声。文件名不含扩展名，例如 `well done`。
+    func playCheer(_ name: String) {
+        guard let player = cheerPlayer(named: name) else { return }
+        player.volume = Cue.celebration.volume
+        player.currentTime = 0
+        player.play()
+    }
+
+    func cheerDuration(_ name: String) -> TimeInterval {
+        cheerPlayer(named: name)?.duration ?? 1.4
+    }
+
+    private func cheerPlayer(named name: String) -> AVAudioPlayer? {
+        if let existing = cheerPlayers[name] { return existing }
+        guard let url = Bundle.main.url(forResource: name, withExtension: "mp3"),
+              let made = try? AVAudioPlayer(contentsOf: url) else { return nil }
+        made.prepareToPlay()
+        cheerPlayers[name] = made
+        return made
     }
 
     private func play(_ cue: Cue, afterRecording: Bool = false) {

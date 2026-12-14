@@ -144,17 +144,10 @@ struct AIImagePromptView: View {
 
                 Circle()
                     .fill(AppTheme.mascot)
-                    .frame(width: 232 * scale, height: 232 * scale)
-                    .offset(x: (518 - 116) * scale, y: (305 - 116) * scale)
+                    .frame(width: 244 * scale, height: 244 * scale)
+                    .offset(x: 403 * scale, y: 189 * scale)
 
-                Ellipse()
-                    .fill(Color.black.opacity(0.10))
-                    .frame(width: 108 * scale, height: 12 * scale)
-                    .offset(x: 560 * scale, y: 424 * scale)
-
-                PaipaiSlot(pose: "stumble")
-                    .frame(width: 240 * scale, height: 236 * scale)
-                    .offset(x: 508 * scale, y: 198 * scale)
+                DrawingPaipai(scale: scale)
 
                 Text("拍拍正在努力画图...")
                     .font(.system(size: 30 * scale, weight: .bold))
@@ -283,5 +276,26 @@ struct AIImagePromptView: View {
         case .failed:
             return "这次没有生成。可以改一改再试。"
         }
+    }
+}
+
+/// 2-3 等待时：拍拍停在原地，身体绕自己的中心轻轻左右转。
+private struct DrawingPaipai: View {
+    var scale: CGFloat
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var turned = false
+
+    var body: some View {
+        PaipaiSlot(pose: "stumble")
+            .frame(width: 240 * scale, height: 236 * scale)
+            .rotationEffect(.degrees(turned ? 6 : -6), anchor: UnitPoint(x: 0.5, y: 0.52))
+            .offset(x: 508 * scale, y: 198 * scale)
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) {
+                    turned = true
+                }
+            }
     }
 }

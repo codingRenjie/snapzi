@@ -57,21 +57,41 @@ struct ReviewOfferView: View {
     @Binding var path: NavigationPath
 
     var body: some View {
-        ZStack {
-            AppTheme.sky.ignoresSafeArea()
-            VStack(spacing: 28) {
-                Text("有字可以复习，大约 5 分钟")
-                    .font(.largeTitle.bold())
-                    .multilineTextAlignment(.center)
-                SnapZiWideButton(title: "开始复习", systemName: "arrow.counterclockwise") {
-                    startReview()
-                }
-                SnapZiWideButton(title: "今天先到这", systemName: "checkmark") {
-                    leave()
+        GeometryReader { geo in
+            let scale = SnapZiCanvas.scale(for: geo.size.width)
+            ZStack {
+                AppTheme.paper.ignoresSafeArea()
+                VStack(spacing: 48 * scale) {
+                    Text("有字可以复习，大约 5 分钟")
+                        .font(.system(size: 40 * scale, weight: .bold))
+                        .foregroundStyle(.black)
+                        .multilineTextAlignment(.center)
+                    VStack(spacing: SnapZiCanvas.Pill.gap * scale) {
+                        SnapZiPillButton(
+                            title: "开始复习",
+                            assetName: "IconRepeat",
+                            width: SnapZiCanvas.Pill.width * scale,
+                            height: SnapZiCanvas.Pill.height * scale,
+                            iconSide: SnapZiCanvas.Pill.icon * scale,
+                            fontSize: SnapZiCanvas.Pill.font * scale
+                        ) {
+                            startReview()
+                        }
+                        SnapZiPillButton(
+                            title: "今天先到这",
+                            assetName: "IconCorrect",
+                            width: SnapZiCanvas.Pill.width * scale,
+                            height: SnapZiCanvas.Pill.height * scale,
+                            iconSide: SnapZiCanvas.Pill.icon * scale,
+                            fontSize: SnapZiCanvas.Pill.font * scale
+                        ) {
+                            leave()
+                        }
+                    }
                 }
             }
-            .padding(32)
         }
+        .ignoresSafeArea()
         .navigationBarHidden(true)
     }
 
@@ -141,7 +161,8 @@ struct ReviewSessionView: View {
     /// 拖字题手指已经离开起点。返回从这一下起收起，直到判完。
     @State private var dragging = false
 
-    private let bridgeLine = "最后我们再做一遍刚刚做错的题"
+    private let bridgeLine = "把错的题再做一遍"
+    private let bridgeTitle = "把刚才做错的题再做一遍吧"
 
     private enum Phase { case asking, bridge, result }
     private enum Feedback { case correct, wrong }
@@ -657,10 +678,23 @@ struct ReviewSessionView: View {
     }
 
     private var bridgePage: some View {
-        Text(bridgeLine)
-            .font(.system(size: 48, weight: .bold))
-            .multilineTextAlignment(.center)
-            .padding(40)
+        GeometryReader { geo in
+            let scale = SnapZiCanvas.scale(for: geo.size.width)
+            ZStack(alignment: .topLeading) {
+                AppTheme.mascot
+                Text(bridgeTitle)
+                    .font(.system(size: 76 * scale, weight: .black))
+                    .foregroundStyle(.black)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 168 * scale)
+                PaipaiSlot(pose: "loading", animated: false)
+                    .frame(width: 564 * scale, height: 564 * scale)
+                    .offset(x: 485 * scale, y: 229 * scale)
+            }
+        }
+        .ignoresSafeArea()
     }
 
     private func promptSide(_ question: ReviewQuestion, hidePhoto: Bool = false) -> some View {
@@ -832,11 +866,6 @@ struct ReviewSessionView: View {
         guard phase != .result else { return }
         commitIfNeeded()
         phase = .result
-        if retryMisses == 0 {
-            SpeechService.shared.speak("再接再厉哟", screen: .celebration, onFinish: {
-                FeedbackSound.shared.playCelebration()
-            })
-        }
     }
 
     private func commitIfNeeded() {
@@ -848,7 +877,13 @@ struct ReviewSessionView: View {
     }
 
     private var resultPage: some View {
-        CelebrationSplit(headline: "再接再厉哟～", pose: "thumbs-up", note: parentLine) { scale in
+        CelebrationSplit(
+            headline: "再接再厉哟～",
+            pose: "thumbs-up",
+            note: parentLine,
+            spokenLine: retryMisses == 0 ? "再接再厉哟" : nil,
+            cheerSound: retryMisses == 0 ? "great job" : nil
+        ) { scale in
             if canContinue {
                 VStack(spacing: 32 * scale) {
                     SnapZiPillButton(
